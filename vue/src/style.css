@@ -1642,11 +1642,11 @@ body:has(.windows-frame)::-webkit-scrollbar-thumb:hover {
   margin-inline: calc(var(--today-nav-width) + var(--space-3) + var(--space-4)) 0;
   border-top: var(--today-titlebar-height) solid transparent;
   padding-top: 0;
-  overflow: auto;
-  scrollbar-gutter: stable;
+  overflow: clip;
 }
 
 .today-main > .today-content {
+  height: 100%;
   max-width: none;
   padding: var(--space-3) var(--space-3) var(--space-4) 0;
 }

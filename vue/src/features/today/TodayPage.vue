@@ -10,7 +10,6 @@ import TodayAgenda from "./TodayAgenda.vue";
 import { useTodayView } from "./useTodayView";
 import { useActiveLearning } from "../sessions/useActiveLearning";
 import {
-  plannedStudyMinutes,
   clockLabel,
   fmt,
   planEnd,
@@ -42,15 +41,23 @@ const {
   actualSeconds,
   heroBreakMinutes,
   countdownLeft,
+  countdownPercent,
   visibleSessions,
 } = useActiveLearning();
 
 const { plannedMinutes, unstartedPlanRemainingSeconds } = useTodayView();
 
 const heroPlan = computed(() => activePlan.value || currentPlan.value);
-const heroClockSeconds = computed(() => {
-  if (active.value) return countdownLeft.value;
-  return heroPlan.value ? plannedStudyMinutes(heroPlan.value) * 60 : null;
+const heroClockSeconds = computed(() =>
+  active.value ? countdownLeft.value : unstartedPlanRemainingSeconds.value,
+);
+const heroPlannedSeconds = computed(() =>
+  heroPlan.value ? Math.max(0, heroPlan.value.duration - heroBreakMinutes.value) * 60 : null,
+);
+const learningStatus = computed(() => {
+  if (todayPaused.value) return "今日计划已暂停";
+  if (active.value) return active.value.pausedAt ? "本次学习已暂停" : "正在学习";
+  return "准备开始学习";
 });
 const completionPercent = computed(() => {
   if (!plannedMinutes.value) return 0;
@@ -63,132 +70,141 @@ const completionPercent = computed(() => {
   <div class="today-grid">
     <section class="today-card learning-card" aria-labelledby="today-learning-title">
       <div class="learning-copy">
-        <h2 id="today-learning-title">正在学习</h2>
-        <span v-if="todayPaused" class="learning-status">今日计划已暂停</span>
-        <span v-else-if="active?.pausedAt" class="learning-status">已暂停</span>
+        <h2 id="today-learning-title" class="learning-status">
+          <span v-if="active && !active.pausedAt && !todayPaused" class="learning-live-dot" aria-hidden="true"></span>
+          {{ learningStatus }}
+        </h2>
         <h3 v-if="active || heroPlan" class="learning-subject">
           {{ active?.subject ?? heroPlan?.subject }}
         </h3>
         <p v-if="heroPlan" class="learning-meta">
           <span>{{ heroPlan.startTime }} – {{ planEnd(heroPlan) }}</span>
-          <span>休息 {{ heroBreakMinutes }} 分钟</span>
+          <span>· 休息 {{ heroBreakMinutes }} 分钟</span>
         </p>
         <p v-else class="learning-meta">当前没有正在进行的学习计划</p>
+
+        <div class="learning-actions">
+          <VBtn
+            v-if="active"
+            class="learning-button learning-button--filled"
+            variant="flat"
+            :prepend-icon="active.pausedAt ? 'mdi-play-outline' : 'mdi-pause'"
+            @click="active.pausedAt ? resume() : pause()"
+          >{{ active.pausedAt ? "继续学习" : "暂停本次" }}</VBtn>
+          <VBtn
+            v-else
+            class="learning-button learning-button--filled"
+            variant="flat"
+            prepend-icon="mdi-play-outline"
+            :disabled="todayPaused"
+            @click="startCurrent"
+          >开始学习</VBtn>
+          <VBtn
+            class="learning-button"
+            variant="outlined"
+            :disabled="!active"
+            @click="showFinishConfirm = true"
+          >结束本次学习</VBtn>
+        </div>
       </div>
 
-      <div class="learning-clock">
-        <span>{{ active ? "剩余时间" : "计划学习" }}</span>
-        <strong>{{ heroClockSeconds === null ? "—" : clockLabel(heroClockSeconds) }}</strong>
-        <small v-if="unstartedPlanRemainingSeconds !== null">
-          剩余 {{ clockLabel(unstartedPlanRemainingSeconds) }}
-        </small>
-      </div>
-
-      <VBtn
-        class="today-link focus-entry"
-        variant="text"
-        size="small"
-        append-icon="mdi-arrow-top-right"
-        :disabled="!active"
-        @click="enterFocus"
-      >进入专注模式</VBtn>
-
-      <div class="learning-actions">
+      <div class="learning-timer">
+        <div
+          class="learning-ring"
+          :style="{ '--countdown-progress': (active ? countdownPercent : 0) + '%' }"
+        >
+          <div class="learning-clock">
+            <span>剩余时间</span>
+            <strong>{{ heroClockSeconds === null ? "—" : clockLabel(heroClockSeconds) }}</strong>
+            <small v-if="heroPlannedSeconds !== null">计划学习 {{ clockLabel(heroPlannedSeconds) }}</small>
+          </div>
+        </div>
         <VBtn
-          class="learning-button pause-day"
-          variant="flat"
-          size="small"
-          :prepend-icon="todayPaused ? 'mdi-play-outline' : 'mdi-pause'"
-          @click="toggleTodayPause"
-        >{{ todayPaused ? "恢复今日计划" : "暂停今日计划" }}</VBtn>
-        <VBtn
-          v-if="active"
-          class="learning-button"
-          variant="outlined"
-          size="small"
-          @click="active.pausedAt ? resume() : pause()"
-        >{{ active.pausedAt ? "继续学习" : "暂停本次" }}</VBtn>
-        <VBtn
-          v-else
-          class="learning-button"
-          variant="outlined"
-          size="small"
-          :disabled="todayPaused"
-          @click="startCurrent"
-        >开始学习</VBtn>
-        <VBtn
-          class="learning-button"
-          variant="outlined"
-          size="small"
-          :disabled="!active"
-          @click="showFinishConfirm = true"
-        >结束本次学习</VBtn>
-      </div>
-    </section>
-
-    <section class="today-card completion-card" aria-labelledby="today-completion-title">
-      <header class="card-heading">
-        <h2 id="today-completion-title">计划完成度</h2>
-        <VBtn
-          class="today-link"
+          class="today-link focus-entry"
           variant="text"
           size="small"
           append-icon="mdi-arrow-top-right"
-          @click="page = 'plans'"
-        >管理计划</VBtn>
-      </header>
-      <div class="completion-total">
-        <strong>{{ completionPercent }}%</strong>
-        <span>实际 / 计划</span>
+          :disabled="!active"
+          @click="enterFocus"
+        >进入专注模式</VBtn>
       </div>
-      <div
-        class="completion-track"
-        role="progressbar"
-        aria-labelledby="today-completion-title"
-        :aria-valuenow="completionPercent"
-      >
-        <div :style="{ width: completionPercent + '%' }"></div>
-      </div>
-      <p class="completion-plan">计划总时长 {{ fmt(plannedMinutes * 60) }}</p>
+      <VBtn
+        class="learning-button learning-button--filled pause-day"
+        variant="flat"
+        :prepend-icon="todayPaused ? 'mdi-play-outline' : 'mdi-pause'"
+        @click="toggleTodayPause"
+      >{{ todayPaused ? "恢复今日计划" : "暂停今日计划" }}</VBtn>
     </section>
 
     <TodayAgenda :visible-sessions="visibleSessions" />
 
-    <section class="today-card goal-card" aria-labelledby="today-goal-title">
-      <header class="card-heading">
-        <h2 id="today-goal-title">阶段目标倒计时</h2>
-        <VBtn
-          class="today-link"
-          variant="text"
-          size="small"
-          append-icon="mdi-arrow-top-right"
-          @click="summaryTab = 'goals'; page = 'summary'"
-        >管理目标</VBtn>
-      </header>
-      <template v-if="nearestGoal && nearestGoalDays !== null">
-        <h3>{{ nearestGoal.title }}</h3>
-        <div class="goal-timing">
-          <div class="goal-dates">
-            <span>{{ formatDateChinese(goalsStore.createdDate(nearestGoal)) }} 制定</span>
-            <span>{{ formatDateChinese(nearestGoal.deadline) }} 截止</span>
-          </div>
-          <strong>{{ formatRemainingDays(nearestGoalDays) }}</strong>
+    <aside class="today-overview" aria-label="计划概览">
+      <section class="today-card completion-card" aria-labelledby="today-completion-title">
+        <header class="card-heading">
+          <h2 id="today-completion-title">计划完成度</h2>
+          <VBtn
+            class="today-link"
+            variant="text"
+            size="small"
+            append-icon="mdi-arrow-top-right"
+            @click="page = 'plans'"
+          >管理计划</VBtn>
+        </header>
+        <div class="completion-total">
+          <strong>{{ completionPercent }}%</strong>
+          <span>实际 / 计划</span>
         </div>
-        <div v-if="nearestGoal.note" class="goal-note">
-          <h4><VIcon icon="mdi-file-document-outline" size="16" aria-hidden="true" />备注</h4>
-          <p>{{ nearestGoal.note }}</p>
+        <div
+          class="completion-track"
+          role="progressbar"
+          aria-labelledby="today-completion-title"
+          :aria-valuenow="completionPercent"
+        >
+          <div :style="{ width: completionPercent + '%' }"></div>
         </div>
-      </template>
-      <p v-else class="goal-empty">暂无进行中的阶段目标</p>
-    </section>
+        <p class="completion-plan">计划总时长 {{ fmt(plannedMinutes * 60) }}</p>
+      </section>
+
+      <section class="today-card goal-card" aria-labelledby="today-goal-title">
+        <header class="card-heading">
+          <h2 id="today-goal-title">阶段目标倒计时</h2>
+          <VBtn
+            class="today-link"
+            variant="text"
+            size="small"
+            append-icon="mdi-arrow-top-right"
+            @click="summaryTab = 'goals'; page = 'summary'"
+          >管理目标</VBtn>
+        </header>
+        <div class="goal-body" tabindex="0" role="region" aria-labelledby="today-goal-title">
+          <template v-if="nearestGoal && nearestGoalDays !== null">
+            <h3>{{ nearestGoal.title }}</h3>
+            <div class="goal-timing">
+              <div class="goal-dates">
+                <span>{{ formatDateChinese(goalsStore.createdDate(nearestGoal)) }} 制定</span>
+                <span>{{ formatDateChinese(nearestGoal.deadline) }} 截止</span>
+              </div>
+              <strong>{{ formatRemainingDays(nearestGoalDays) }}</strong>
+            </div>
+            <div v-if="nearestGoal.note" class="goal-note">
+              <h4><VIcon icon="mdi-file-document-outline" size="16" aria-hidden="true" />备注</h4>
+              <p>{{ nearestGoal.note }}</p>
+            </div>
+          </template>
+          <p v-else class="goal-empty">暂无进行中的阶段目标</p>
+        </div>
+      </section>
+    </aside>
   </div>
 </template>
 
 <style scoped>
 .today-grid {
   --card-inset: var(--space-4);
+  height: 100%;
   display: grid;
-  grid-template-columns: minmax(0, 64fr) minmax(0, 36fr);
+  grid-template-columns: minmax(0, 60fr) minmax(0, 40fr);
+  grid-template-rows: auto minmax(0, 1fr);
   gap: var(--space-4);
 }
 
@@ -198,6 +214,7 @@ const completionPercent = computed(() => {
   background: var(--surface-app);
   border: 1px solid var(--outline-today);
   border-radius: var(--shape-medium);
+  box-shadow: var(--elevation-today-card);
   color: var(--ink);
 }
 
@@ -219,24 +236,31 @@ const completionPercent = computed(() => {
 }
 
 .learning-card {
+  --today-card-padding: clamp(var(--space-4), 2vw, var(--space-6));
   display: grid;
-  grid-template-columns: minmax(0, 1fr) max-content;
-  grid-template-rows: minmax(0, 1fr) auto;
-  gap: var(--space-2) var(--space-3);
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  column-gap: clamp(var(--space-3), 2vw, var(--space-6));
 }
 
 .learning-copy .learning-subject {
-  margin-top: var(--space-1);
-  font-size: var(--text-heading);
+  margin-top: var(--space-2);
+  font-size: clamp(var(--text-heading), 2.55vw, var(--text-countdown));
+  line-height: 1.2;
 }
 
-.learning-status {
-  display: inline-block;
-  padding-inline: var(--space-2);
-  border-radius: var(--shape-small);
-  background: var(--surface-today-selected);
-  color: var(--color-today-action);
-  font-size: var(--text-caption);
+.learning-card .learning-status {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.learning-live-dot {
+  width: var(--space-2);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--green);
 }
 
 .learning-meta,
@@ -254,17 +278,39 @@ const completionPercent = computed(() => {
   display: flex;
   flex-wrap: wrap;
   gap: 0 var(--space-2);
-  padding-top: var(--space-1);
-  overflow-wrap: anywhere;
+  padding-top: var(--space-2);
+  font-size: var(--text-title);
+}
+
+.learning-timer {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-1);
+}
+
+.learning-ring {
+  display: grid;
+  place-items: stretch;
+  width: clamp(128px, 19.5vh, 176px);
+  aspect-ratio: 1;
+  padding: var(--space-2);
+  border-radius: 50%;
+  background: conic-gradient(
+    var(--color-today-action) var(--countdown-progress),
+    var(--surface-today-selected) 0
+  );
+  box-shadow: var(--elevation-today-ring);
 }
 
 .learning-clock {
-  align-self: center;
-  /* 补偿卡片上内边距和按钮上方间距的差值，让倒计时在两者之间居中。 */
-  margin-block-end: calc(var(--card-inset) - var(--space-2));
-  display: grid;
-  justify-items: center;
-  line-height: 1.3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  border-radius: 50%;
+  background: var(--surface-app);
+  line-height: 1.2;
 }
 
 .learning-clock strong,
@@ -277,7 +323,15 @@ const completionPercent = computed(() => {
 }
 
 .learning-clock strong {
-  font-size: var(--text-countdown);
+  color: var(--color-today-action);
+  font-size: clamp(var(--text-heading), 3.5vh, var(--text-countdown));
+}
+
+.learning-clock small {
+  padding-top: var(--space-1);
+  border-top: 1px solid var(--outline-today);
+  font-size: var(--text-caption);
+  font-variant-numeric: tabular-nums;
 }
 
 .today-grid :deep(.v-btn) {
@@ -304,34 +358,30 @@ const completionPercent = computed(() => {
   margin-inline-end: 0;
 }
 
-.focus-entry {
-  justify-self: start;
-  align-self: end;
-}
-
 .learning-actions {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-}
-
-.learning-actions {
-  justify-content: center;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
 }
 
 .learning-button.v-btn {
   min-width: 0;
   height: var(--size-list-action);
-  padding-inline: var(--space-2);
+  padding-inline: var(--space-3);
   border-color: var(--outline-today);
   border-radius: var(--shape-small);
   background: var(--surface-app);
   color: var(--color-today-action);
-  font-size: var(--text-small);
+  font-size: var(--text-body);
 }
 
-.learning-button.pause-day {
+.learning-button--filled.v-btn {
   background: var(--surface-today-selected);
+}
+
+.pause-day {
+  align-self: start;
 }
 
 .learning-button :deep(.v-btn__prepend) {
@@ -345,14 +395,21 @@ const completionPercent = computed(() => {
   gap: var(--space-2);
 }
 
+.today-overview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+  min-height: 0;
+}
+
 .completion-card {
+  flex: none;
   display: grid;
-  grid-template-rows: auto 1fr auto auto;
   gap: var(--space-2);
 }
 
 .completion-total {
-  align-self: end;
   display: flex;
   align-items: baseline;
   gap: var(--space-2);
@@ -372,7 +429,24 @@ const completionPercent = computed(() => {
 }
 
 .goal-card {
-  align-self: start;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.goal-card .card-heading {
+  flex: none;
+}
+
+.goal-body {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.goal-body:focus-visible {
+  outline: 2px solid var(--color-today-action);
+  outline-offset: -2px;
 }
 
 .goal-empty {
@@ -423,13 +497,8 @@ const completionPercent = computed(() => {
     --card-inset: var(--space-3);
   }
 
-  .learning-card,
   .learning-actions {
-    column-gap: var(--space-1);
-  }
-
-  .focus-entry :deep(.v-btn__append) {
-    display: none;
+    gap: var(--space-2);
   }
 }
 </style>

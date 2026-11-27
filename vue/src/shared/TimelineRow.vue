@@ -3,15 +3,19 @@ defineProps<{ color: string; as?: "li" }>();
 </script>
 
 <template>
-  <component :is="as ?? 'div'" class="plan-row today-schedule-row">
+  <component
+    :is="as ?? 'div'"
+    class="plan-row today-schedule-row"
+    :style="{ '--timeline-plan-color': color }"
+  >
     <div class="plan-time"><slot name="time" /></div>
     <div class="timeline" aria-hidden="true">
       <div class="timeline-line"></div>
-      <div class="timeline-dot" :style="{ background: color }"></div>
+      <div class="timeline-dot"></div>
     </div>
     <div class="plan-card">
       <div class="plan-card-main">
-        <span class="subject-dot" :style="{ background: color }" aria-hidden="true"></span>
+        <span class="subject-dot" aria-hidden="true"></span>
         <div class="plan-card-copy"><slot /></div>
       </div>
       <slot name="trailing" />
@@ -20,6 +24,12 @@ defineProps<{ color: string; as?: "li" }>();
 </template>
 
 <style scoped>
+.timeline-dot,
+.subject-dot {
+  background: var(--timeline-plan-color);
+}
+
+
 :global(.today-schedule-row.plan-row) {
   height: auto;
   min-height: 62px;

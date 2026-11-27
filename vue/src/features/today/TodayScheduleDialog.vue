@@ -26,6 +26,7 @@ const showTodaySchedule = defineModel<boolean>({ default: false });
         v-for="item in todayPlans"
         :key="item.id"
         :color="item.color"
+        class="today-dialog-plan-row"
         :class="{
           'current-plan-row': currentPlan?.id === item.id,
           'has-note': !!item.note,
@@ -84,8 +85,14 @@ const showTodaySchedule = defineModel<boolean>({ default: false });
 </template>
 
 <style scoped>
+:global(.today-schedule-dialog .today-dialog-plan-row .plan-card) {
+  border-color: color-mix(in srgb, var(--timeline-plan-color) 36%, var(--surface-app));
+  border-inline-start: var(--space-1) solid var(--timeline-plan-color);
+}
+
 :global(.today-schedule-dialog .today-schedule-row.current-plan-row .plan-card) {
-  border-color: var(--outline-today);
+  border-block-color: var(--color-today-action);
+  border-inline-end-color: var(--color-today-action);
   background: var(--surface-today-selected);
 }
 :global(.today-schedule-row.current-plan-row .plan-time b) {

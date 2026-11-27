@@ -32,6 +32,7 @@ const { sessionSeconds, openManual, start } = sessionsStore;
 const appStore = useAppStore();
 
 const todayPlanListEl = ref<HTMLElement | null>(null);
+const recordsListEl = ref<HTMLElement | null>(null);
 const showTodaySchedule = ref(false);
 
 // 时段空档定位到下一段计划，让列表中暂时不可见的计划也能找到。
@@ -50,17 +51,33 @@ async function locateCurrentPlan() {
     return;
   }
   await nextTick();
-  const row = todayPlanListEl.value?.querySelector(`[data-plan-id="${target.id}"]`);
-  if (!row) return;
-  row.scrollIntoView({ block: "center", inline: "nearest", behavior: "smooth" });
+  const list = todayPlanListEl.value;
+  const row = list?.querySelector(`[data-plan-id="${target.id}"]`);
+  if (!list || !row) return;
+  const listBounds = list.getBoundingClientRect();
+  const rowBounds = row.getBoundingClientRect();
+  const rowTop = rowBounds.top - listBounds.top;
+  if (rowTop < 0 || rowTop + rowBounds.height > list.clientHeight) {
+    const centerOffset = Math.max(0, (list.clientHeight - rowBounds.height) / 2);
+    list.scrollTo({ top: list.scrollTop + rowTop - centerOffset, behavior: "smooth" });
+  }
   if (!current) appStore.notifyTop("当前处于计划空档，已定位到下一段计划");
+}
+function focusSelectedList() {
+  const list = selectedTab.value === "schedule" ? todayPlanListEl : recordsListEl;
+  list.value?.focus({ preventScroll: true });
 }
 </script>
 
 <template>
   <section class="today-card agenda-card" aria-label="今日安排与学习记录">
     <header class="agenda-header">
-      <VTabs v-model="selectedTab" aria-label="今日安排与学习记录" density="compact">
+      <VTabs
+        v-model="selectedTab"
+        aria-label="今日安排与学习记录"
+        density="compact"
+        @keydown.down.prevent="focusSelectedList"
+      >
         <VTab
           id="today-schedule-tab"
           value="schedule"
@@ -102,7 +119,8 @@ async function locateCurrentPlan() {
       v-show="selectedTab === 'schedule'"
       id="today-schedule-panel"
       ref="todayPlanListEl"
-      class="schedule-list"
+      class="schedule-list agenda-scroll"
+      tabindex="0"
       role="tabpanel"
       aria-labelledby="today-schedule-tab"
     >
@@ -115,7 +133,7 @@ async function locateCurrentPlan() {
         :class="{ 'current-plan-row': currentPlan?.id === p.id }"
       >
         <template #time>
-          <b>{{ p.startTime }}</b><span>{{ planEnd(p) }}</span>
+          <b>{{ p.startTime }} –</b><span>{{ planEnd(p) }}</span>
         </template>
         <div class="agenda-item-title">
           <b>{{ p.subject }}</b>
@@ -145,37 +163,24 @@ async function locateCurrentPlan() {
           <span v-if="p.breakMinutes">休息 {{ p.breakMinutes }} 分钟</span>
         </small>
         <template #trailing>
-          <VBtn
-            class="plan-action"
-            variant="outlined"
-            size="small"
-            :disabled="
-              todayPaused ||
-              hasPlanEnded(p) ||
-              active?.planId === p.id ||
-              startingPlanId === p.id
-            "
-            :title="
-              active?.planId === p.id
-                ? active?.pausedAt
-                  ? '已暂停'
-                  : '进行中'
-                : startingPlanId === p.id
-                  ? '正在开始'
-                  : todayPaused
-                    ? '今日计划已暂停'
-                    : hasPlanEnded(p)
-                      ? '该时段已结束'
-                      : '开始学习'
-            "
-            @click="start(p)"
-          >
-            {{
-              active?.planId === p.id
-                ? active.pausedAt ? "已暂停" : "进行中"
-                : startingPlanId === p.id ? "正在开始…" : "开始学习"
-            }}
-          </VBtn>
+          <div class="plan-trailing">
+            <VChip
+              v-if="currentPlan?.id === p.id || active?.planId === p.id"
+              class="plan-status"
+              size="small"
+              variant="flat"
+            >{{ todayPaused || (active?.planId === p.id && active.pausedAt) ? "已暂停" : "进行中" }}</VChip>
+            <span v-if="hasPlanEnded(p) && active?.planId !== p.id" class="plan-ended">已结束</span>
+            <VBtn
+              v-else-if="active?.planId !== p.id"
+              class="plan-action"
+              variant="outlined"
+              size="small"
+              :disabled="todayPaused || startingPlanId === p.id"
+              :title="todayPaused ? '今日计划已暂停' : undefined"
+              @click="start(p)"
+            >{{ startingPlanId === p.id ? "正在开始…" : "开始学习" }}</VBtn>
+          </div>
         </template>
       </TimelineRow>
       <p v-if="!todayPlans.length" class="agenda-empty">今天没有安排学习计划</p>
@@ -184,7 +189,9 @@ async function locateCurrentPlan() {
     <div
       v-show="selectedTab === 'records'"
       id="today-records-panel"
-      class="records-list"
+      ref="recordsListEl"
+      class="records-list agenda-scroll"
+      tabindex="0"
       role="tabpanel"
       aria-labelledby="today-records-tab"
     >
@@ -218,7 +225,9 @@ async function locateCurrentPlan() {
 <style scoped>
 .agenda-card {
   --today-card-padding: 0;
-  align-self: start;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
   overflow: hidden;
 }
 
@@ -253,26 +262,36 @@ async function locateCurrentPlan() {
   font-variant-numeric: tabular-nums;
 }
 
+.agenda-scroll {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.agenda-scroll:focus-visible {
+  outline: 2px solid var(--color-today-action);
+  outline-offset: -2px;
+}
+
+.schedule-list {
+  padding: var(--space-2) var(--card-inset);
+}
+
 .schedule-list .agenda-row {
   height: auto;
   min-height: 0;
-  grid-template-columns: max-content var(--space-4) minmax(0, 1fr);
-  padding: 0 var(--card-inset);
-  background: var(--surface-app);
+  grid-template-columns: max-content var(--space-5) minmax(0, 1fr);
+  padding: 0;
 }
 
-.agenda-row + .agenda-row,
 .record-row + .record-row {
   border-top: 1px solid var(--outline-today);
 }
 
-.schedule-list .agenda-row.current-plan-row {
-  background: var(--surface-today-selected);
-}
-
 .agenda-row :deep(.plan-time) {
   justify-content: center;
-  padding-block: var(--space-2);
+  padding: 0;
   gap: 0;
   font-variant-numeric: tabular-nums;
 }
@@ -291,22 +310,36 @@ async function locateCurrentPlan() {
   background: var(--outline-today);
 }
 
+.agenda-row:first-child :deep(.timeline-line) {
+  top: 50% !important;
+}
+
+.agenda-row:last-child :deep(.timeline-line) {
+  bottom: 50% !important;
+}
+
 .agenda-row :deep(.timeline-dot) {
-  top: var(--space-5);
+  top: 50%;
+  transform: translateY(-50%);
   outline-color: var(--surface-app);
 }
 
-.agenda-row.current-plan-row :deep(.timeline-dot) {
-  outline-color: var(--surface-today-selected);
+.agenda-row :deep(.plan-card) {
+  margin-block: var(--space-2);
+  min-height: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid color-mix(in srgb, var(--timeline-plan-color) 36%, var(--surface-app));
+  border-inline-start: var(--space-1) solid var(--timeline-plan-color);
+  border-radius: var(--shape-small);
+  background: var(--surface-app);
+  line-height: 1.45;
 }
 
-.agenda-row :deep(.plan-card) {
-  min-height: 0;
-  padding: var(--space-2) 0 var(--space-2) var(--space-1);
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  line-height: 1.45;
+.agenda-row.current-plan-row :deep(.plan-card) {
+  padding-block: var(--space-3);
+  background: var(--surface-today-selected);
+  border-block-color: var(--color-today-action);
+  border-inline-end-color: var(--color-today-action);
 }
 
 .agenda-row :deep(.plan-card-main) {
@@ -387,6 +420,23 @@ async function locateCurrentPlan() {
   display: flex;
   align-items: center;
   gap: var(--space-2);
+}
+
+.plan-trailing {
+  flex: none;
+  display: grid;
+  justify-items: end;
+  gap: var(--space-1);
+}
+
+.plan-status {
+  background: var(--surface-app-soft);
+  color: var(--color-today-action);
+}
+
+.plan-ended {
+  color: var(--color-today-muted);
+  font-size: var(--text-caption);
 }
 
 .plan-action.v-btn {
