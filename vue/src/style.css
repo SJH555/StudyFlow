@@ -890,7 +890,6 @@ textarea,
   border-bottom: 1px solid var(--outline-card);
 }
 
-/* The home page scrolls to the records, while long lists scroll in their panels. */
 .subject-tooltip.v-overlay__content {
   background: var(--surface-card) !important;
   color: var(--ink) !important;
@@ -901,7 +900,6 @@ textarea,
 
 /* Shared canvas for the four study pages. */
 :root:has(
-  .today-main,
   .subjects-main,
   .plans-main,
   .stats-main,
@@ -1580,4 +1578,75 @@ body:has(.windows-frame)::-webkit-scrollbar-thumb:hover {
 }
 .settings-app .section-column > .section-card.v-card > .section-setting-row {
   padding-inline: 0;
+}
+
+:root:has(.today-shell) {
+  --app-canvas: var(--surface-app);
+}
+
+.today-shell {
+  --today-nav-width: clamp(180px, var(--sidebar-width), min(22vw, 250px));
+  --today-titlebar-height: 0px;
+}
+
+.today-shell.windows-frame {
+  --today-titlebar-height: 38px;
+}
+
+.today-shell.windows-maximised {
+  --today-titlebar-height: 48px;
+}
+
+.today-shell > .app-sidebar {
+  top: calc(var(--today-titlebar-height) + var(--space-3));
+  bottom: var(--space-3);
+  left: var(--space-3);
+  width: var(--today-nav-width);
+  padding-inline: var(--space-3) !important;
+  background: var(--surface-app);
+  border: 0;
+  border-radius: var(--shape-medium);
+  box-shadow: var(--elevation-today-nav);
+}
+
+.today-shell .app-sidebar .brand > div,
+.today-shell .app-sidebar .app-primary-nav .v-list-item__content {
+  max-width: none;
+}
+
+.today-shell .app-sidebar .app-primary-nav .v-list-item {
+  gap: var(--space-3);
+  color: var(--ink);
+}
+
+.today-shell .app-sidebar .app-primary-nav .v-list-item--active {
+  background: var(--surface-today-selected);
+  color: var(--color-today-action);
+}
+
+.today-shell .app-sidebar .app-primary-nav .v-list-item--active .v-icon {
+  color: inherit;
+}
+
+.today-shell .app-sidebar .v-list-item--active .v-list-item__overlay {
+  opacity: 0;
+}
+
+.today-shell .app-sidebar .v-list-item--active:is(:hover, :focus-visible) .v-list-item__overlay {
+  opacity: var(--v-hover-opacity);
+}
+
+.today-shell > .today-main {
+  height: 100vh;
+  min-height: 0;
+  margin-inline: calc(var(--today-nav-width) + var(--space-3) + var(--space-4)) 0;
+  border-top: var(--today-titlebar-height) solid transparent;
+  padding-top: 0;
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+
+.today-main > .today-content {
+  max-width: none;
+  padding: var(--space-3) var(--space-3) var(--space-4) 0;
 }

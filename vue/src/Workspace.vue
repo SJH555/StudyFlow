@@ -106,9 +106,10 @@ useLifecycle({ load, handleDialogKeydown });
   <div
     class="shell"
     :class="{
+      'today-shell': page === 'today',
       'windows-frame': windowsTitlebar,
       'windows-maximised': windowsTitlebar && windowsMaximised,
-      'sidebar-compact': sidebarCompact,
+      'sidebar-compact': page !== 'today' && sidebarCompact,
     }"
     :style="{
       '--sidebar-width': sidebarWidth + 'px',
@@ -164,10 +165,10 @@ useLifecycle({ load, handleDialogKeydown });
           :aria-label="item.label"
           :prepend-icon="item.icon"
           :active="page === item.key"
-          color="primary"
+          :color="page === 'today' ? undefined : 'primary'"
           rounded="lg"
           @click="page = item.key"
-          ><VTooltip v-if="sidebarCompact" activator="parent" location="end">{{
+          ><VTooltip v-if="page !== 'today' && sidebarCompact" activator="parent" location="end">{{
             item.label
           }}</VTooltip></VListItem
         >
@@ -186,13 +187,14 @@ useLifecycle({ load, handleDialogKeydown });
             color="primary"
             rounded="lg"
             @click="page = 'settings'"
-            ><VTooltip v-if="sidebarCompact" activator="parent" location="end"
+            ><VTooltip v-if="page !== 'today' && sidebarCompact" activator="parent" location="end"
               >设置</VTooltip
             ></VListItem
           ></VList
         >
       </div>
       <div
+        v-if="page !== 'today'"
         class="nav-resize-handle sidebar-resize-handle"
         role="separator"
         aria-label="调整侧边栏宽度"

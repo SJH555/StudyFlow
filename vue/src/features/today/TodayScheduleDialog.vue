@@ -85,12 +85,11 @@ const showTodaySchedule = defineModel<boolean>({ default: false });
 
 <style scoped>
 :global(.today-schedule-dialog .today-schedule-row.current-plan-row .plan-card) {
-  border: 2px solid #2932e1;
-  background: var(--surface-hidden);
-  box-shadow: 0 4px 15px #2932e124;
+  border-color: var(--outline-today);
+  background: var(--surface-today-selected);
 }
 :global(.today-schedule-row.current-plan-row .plan-time b) {
-  color: #2932e1;
+  color: var(--color-today-action);
 }
 
 :global(.today-schedule-dialog .today-schedule-row .plan-note-chip.v-btn) {
