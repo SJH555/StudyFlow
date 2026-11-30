@@ -1,1 +1,0 @@
-Stopped own blocked QA process after invalid hidden-window shutdown probe

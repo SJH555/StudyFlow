@@ -73,6 +73,10 @@ __pycache__/
 # Debug screenshots
 /.screenshots/
 
+# Generated QA evidence and dated stage reports
+/docs/*-20??-??-??/
+/docs/*-20??-??-??.md
+
 # Editor and OS files
 /.idea/
 /.vscode/

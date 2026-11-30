@@ -1,2 +1,0 @@
-ok  	command-line-arguments	1.008s
-ok  	exam_notify/internal/infrastructure/reminder	(cached)

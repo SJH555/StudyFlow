@@ -1,7 +1,0 @@
-=== RUN   TestLoggerCloseStopsRotationAndIsIdempotent
---- PASS: TestLoggerCloseStopsRotationAndIsIdempotent (0.02s)
-=== RUN   TestLoggerCloseRetainsFirstCloseError
---- PASS: TestLoggerCloseRetainsFirstCloseError (0.00s)
-=== RUN   TestLoggerStartupFailureDoesNotCreateLogResources
---- PASS: TestLoggerStartupFailureDoesNotCreateLogResources (0.00s)
-PASS

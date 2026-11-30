@@ -99,7 +99,7 @@ go vet ./desktop ./internal/infrastructure/persistence ./internal/infrastructure
 python3 scripts/qa/check-goose-fork.py
 ```
 
-Windows 需要原生运行交叉编译的测试 exe，不能用“编译通过”替代。执行中退出/强杀测试与复现脚本见 `docs/database-upgrade-interruption-2026-11-18/README.md`。跨系统可以比较关闭后的数据库结构与数据；不要用 WSL SQLite 同时读取 Windows 正在使用的 WAL，原生 Windows 校验器用于这类测试。
+Windows 需要原生运行交叉编译的测试 exe，不能用“编译通过”替代。执行中退出、强杀及恢复场景由升级模块的测试和 Windows QA 脚本覆盖。跨系统可以比较关闭后的数据库结构与数据；不要用 WSL SQLite 同时读取 Windows 正在使用的 WAL，原生 Windows 校验器用于这类测试。
 
 替换程序前先正常退出并保留用户数据。只有用户明确要求发布，才使用会递增版本的 build/package 任务。验收调试构建可用 `scripts/qa/quit-upgrade-fixed-windows.mjs` 调用应用自身的 runtime Quit；正式程序由用户通过托盘菜单正常退出。不要向 Wails 隐藏控制窗口直接发送 WM_CLOSE，它的默认处理可能提前销毁主线程调度窗口。
 

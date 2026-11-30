@@ -35,7 +35,7 @@ for case in ['baseline', 'cancel', 'backupfail', 'newer', 'unknown', 'fresh', 'r
     if case == 'backupfail':
         (fixture / 'data/backups').write_text('occupied for upgrade failure QA')
 (root / 'original-hashes.json').write_text(json.dumps(hashes, indent=2))
-shutil.copyfile(repo / 'docs/database-upgrade-stage1-2026-11-18/windows-run-tests.ps1', root / 'windows-run-tests.ps1')
+shutil.copyfile(repo / 'scripts/qa/windows-upgrade-stage1-run-tests.ps1', root / 'windows-run-tests.ps1')
 # Wails clears WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS. Enable CDP in this
 # disposable compiler overlay only; the shipped application has no QA hook.
 source = repo / 'desktop/main.go'

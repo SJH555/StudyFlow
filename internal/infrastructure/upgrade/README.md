@@ -36,8 +36,8 @@ SQL 成功不代表业务含义一定正确。SQL 作者必须用约束或显式
 
 数据目录切换在发布前检查源库与候选快照版本；启动恢复在清除待恢复标记/退役旧位置前检查候选库。不能借切换目录或恢复绕过新库版本限制。
 
-第二阶段完整记录与测试结果见 `docs/database-upgrade-stage2-2026-11-18/README.md`。原 `Open/OpenForStartup` 初始化入口保留给历史单元测试/构造器，生产 main 已改为受控 `OpenUnprepared`，不得重新接回业务启动路径。
+原 `Open/OpenForStartup` 初始化入口保留给历史单元测试/构造器，生产 main 已改为受控 `OpenUnprepared`，不得重新接回业务启动路径。
 
-执行中正常退出、强杀、重复中断及恢复的最终补充验收见 `docs/database-upgrade-interruption-2026-11-18/README.md`；包含 DELETE/WAL 的真实 Windows 界面测试和原有九表逐行核对。
+执行中正常退出、强杀、重复中断及恢复的场景应由升级模块测试与 Windows QA 脚本覆盖。
 
-最终集成、固定目录真实数据升级及交付记录见 `docs/database-upgrade-stage3-2026-11-18/README.md`；后续 SQL 与版本维护遵循 `docs/database-upgrade-maintenance.md`。
+后续 SQL 与版本维护遵循 `docs/database-upgrade-maintenance.md`。

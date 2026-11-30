@@ -1,3 +1,0 @@
-=== RUN   TestSubjectNameLengthOnCreateAndUpdate
---- PASS: TestSubjectNameLengthOnCreateAndUpdate (0.03s)
-PASS
