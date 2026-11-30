@@ -27,6 +27,20 @@ func studyFlowCommand() (string, error) {
 	return `"` + executable + `"`, nil
 }
 
+// 只接管同名且目标确实是 StudyFlow.exe 的旧启动项，避免覆盖别的命令。
+func isStudyFlowCommand(value string) bool {
+	command := strings.TrimSpace(value)
+	if strings.HasPrefix(command, `"`) {
+		if !strings.HasSuffix(command, `"`) || len(command) < 2 {
+			return false
+		}
+		command = command[1 : len(command)-1]
+	} else if strings.Contains(command, `"`) {
+		return false
+	}
+	return strings.EqualFold(filepath.Base(command), "StudyFlow.exe")
+}
+
 // AutostartEnabled 报告当前用户是否已设置指向本程序的自启动项。
 func AutostartEnabled() (bool, error) {
 	key, err := registry.OpenKey(registry.CURRENT_USER, autostartRunKey, registry.QUERY_VALUE)
@@ -64,7 +78,7 @@ func SetAutostart(enabled bool) error {
 	if err != nil {
 		return err
 	}
-	if exists && !strings.EqualFold(value, expected) {
+	if exists && !strings.EqualFold(value, expected) && !isStudyFlowCommand(value) {
 		return fmt.Errorf("StudyFlow 自启动项已有其他值，未修改")
 	}
 	if enabled {

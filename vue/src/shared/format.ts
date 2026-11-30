@@ -1,4 +1,5 @@
 import type { Plan } from "../api";
+import { weekNames } from "./constants";
 
 export function dateKey(d: Date) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -16,6 +17,15 @@ export function nextEffectiveDay(now = new Date()) {
 export function plannedStudyMinutes(p: Plan) {
   // 有效学习时长 = 计划时长 - 休息时长，最小为 0。
   return Math.max(0, p.duration - (p.breakMinutes || 0));
+}
+
+export function formatPlanWeekdays(weekdays: string) {
+  const days = weekdays.split(",").map(Number);
+  if (days.length === 7) return "每天";
+  if (days.length === 5 && [1, 2, 3, 4, 5].every((day) => days.includes(day))) {
+    return "周一至周五";
+  }
+  return days.map((day) => weekNames[day]).join("、");
 }
 
 export function clockLabel(seconds: number) {
@@ -87,7 +97,9 @@ export function previewPlanNote(note: string, maxCharacters = 14) {
 
 export function formatDateChinese(value: string) {
   const d = new Date(value + "T12:00:00");
-  return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`;
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${d.getFullYear()}年${month}月${day}日`;
 }
 
 // 把日期选择器回传的值统一规范为 "YYYY-MM-DD"；无效输入返回 null。

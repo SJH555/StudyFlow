@@ -41,8 +41,22 @@ const selected = defineModel<T>({ required: true });
   overflow: hidden;
 }
 .directory-switch :deep(.v-btn) {
+  width: 110px;
   min-width: 110px;
+  padding-inline: var(--space-2);
+  font-weight: var(--weight-medium);
   text-transform: none;
+}
+.directory-switch :deep(.v-btn[aria-pressed="true"]) {
+  background: var(--surface-today-button);
+  color: var(--color-today-accent) !important;
+}
+.directory-switch :deep(.v-btn[aria-pressed="false"]) {
+  background: var(--surface-app);
+  color: var(--color-today-muted);
+}
+.directory-switch :deep(.v-btn[aria-pressed="true"] .v-btn__overlay) {
+  opacity: 0;
 }
 .directory-count {
   display: inline-grid;

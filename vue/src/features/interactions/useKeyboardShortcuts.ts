@@ -136,12 +136,13 @@ export function useKeyboardShortcuts({
       resetTarget.value ||
       deletePlanTarget.value ||
       deleteSubjectTarget.value ||
-      deleteSessionTarget.value ||
-      showFinishConfirm.value
+      deleteSessionTarget.value
     ) {
       event.preventDefault();
       return;
     }
+    // 结束学习确认弹窗的焦点已在确认按钮上，回车交给按钮的原生点击。
+    if (showFinishConfirm.value) return;
     if (
       pendingStartPlan.value ||
       showTaskReminder.value ||

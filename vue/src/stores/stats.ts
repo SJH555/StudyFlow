@@ -17,10 +17,12 @@ export const useStatsStore = defineStore("stats", () => {
   const appStore = useAppStore();
   const sessionsStore = useSessionsStore();
 
+  const pageTab = ref<"overview" | "records">("overview");
+  const chartTab = ref<"projects" | "trend">("projects");
+  const overviewScrollTop = ref(0);
   const statsPeriod = ref<"week" | "month">("week");
   const overviewPeriod = ref<"day" | "week" | "month">("day");
   const dailyHistory = ref<Record<string, DailyPlanHistory>>({});
-  const selectedHistory = computed(() => dailyHistory.value[appStore.selectedDate]);
   const trendSessions = ref<Record<string, Session[]>>({});
   const comparisonSessions = ref<Record<string, Session[]>>({});
   // 趋势的周/月范围始终包含所选日期，明细复用同一批学习记录。
@@ -374,12 +376,14 @@ export const useStatsStore = defineStore("stats", () => {
   }
 
   return {
+    pageTab,
+    chartTab,
+    overviewScrollTop,
     statsPeriod,
     overviewPeriod,
     trendSessions,
     comparisonSessions,
     selectedSessions,
-    selectedHistory,
     historyKind,
     overviewHistoryKind,
     statsLoading,

@@ -1,5 +1,7 @@
 <script setup lang="ts">
-defineProps<{ color: string; as?: "li" }>();
+import type { HTMLAttributes } from "vue";
+
+defineProps<{ color: string; as?: "li"; cardAttrs?: HTMLAttributes }>();
 </script>
 
 <template>
@@ -13,7 +15,7 @@ defineProps<{ color: string; as?: "li" }>();
       <div class="timeline-line"></div>
       <div class="timeline-dot"></div>
     </div>
-    <div class="plan-card">
+    <div class="plan-card" v-bind="cardAttrs">
       <div class="plan-card-main">
         <span class="subject-dot" aria-hidden="true"></span>
         <div class="plan-card-copy"><slot /></div>

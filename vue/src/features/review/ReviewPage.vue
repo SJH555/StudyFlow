@@ -1,231 +1,46 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { ref } from "vue";
 import { storeToRefs } from "pinia";
 import { useReviewStore } from "../../stores/review";
-import { fmt, formatDateChinese } from "../../shared/format";
-import { hourOptions, minuteOptions } from "../../shared/constants";
 import GoalsPanel from "../goals/GoalsPanel.vue";
-import SectionSubnav from "../../shared/SectionSubnav.vue";
-const {
-  summaryTab,
-  reviewHistory,
-  reviewMode,
-  reviewThreshold,
-  reviewCheckHour,
-  reviewCheckMinute,
-  reviewEnabledDraft,
-  reviewPageHeading,
-  reviewSettingsSaving,
-  reviewSettingsDirty,
-} = storeToRefs(useReviewStore());
-const { saveReviewSettings } = useReviewStore();
+import SectionTabs from "../../shared/SectionTabs.vue";
+import ReviewSettingsCard from "./ReviewSettingsCard.vue";
+import DailyResultsCard from "./DailyResultsCard.vue";
 
-// 检查时间以“小时 + 分钟”存储，VSelect 使用字符串选项，这里做 number ↔ string 转换。
-const reviewCheckHourModel = computed({
-  get: () => String(reviewCheckHour.value ?? 6).padStart(2, "0"),
-  set: (value: string) => {
-    reviewCheckHour.value = Number(value);
-  },
-});
-const reviewCheckMinuteModel = computed({
-  get: () => String(reviewCheckMinute.value ?? 0).padStart(2, "0"),
-  set: (value: string) => {
-    reviewCheckMinute.value = Number(value);
-  },
-});
+const { summaryTab } = storeToRefs(useReviewStore());
 
 const navigationItems = [
-  { key: "goals", title: "阶段目标", icon: "mdi-flag-checkered" },
-  {
-    key: "learning",
-    title: "进度追因",
-    icon: "mdi-clipboard-text-clock-outline",
-  },
+  { key: "goals", title: "阶段目标" },
+  { key: "learning", title: "进度追因" },
 ] as const;
 
-function selectSection(key: string) {
-  if (key === "goals" || key === "learning") summaryTab.value = key;
+// 新建目标弹窗仍由目标面板持有，这里只转发打开动作。
+const goalsPanel = ref<{ openEditor: () => void } | null>(null);
+function openNewGoal() {
+  goalsPanel.value?.openEditor();
 }
 </script>
 
 <template>
   <VApp class="settings-app review-app section-app">
-    <div class="section-page-header">
-      <div class="section-page-icon">
-        <VIcon icon="mdi-chart-timeline-variant" />
-      </div>
-      <div>
-        <span class="section-eyebrow">LEARNING PROGRESS</span>
-        <h1>{{ reviewPageHeading.title }}</h1>
-        <p>{{ reviewPageHeading.description }}</p>
-      </div>
-    </div>
-    <div class="section-layout joined-panels">
-      <SectionSubnav
-        label="学情追踪"
-        label-icon="mdi-chart-timeline-variant"
-        navigation-label="学情追踪分类"
-        :active-key="summaryTab"
-        :items="navigationItems"
-        @select="selectSection"
-      />
-      <div v-if="summaryTab === 'goals'" class="section-column">
-        <GoalsPanel />
-      </div>
-      <div v-else class="section-column">
-        <VCard
-          class="section-card review-unified-panel"
-          variant="outlined"
+    <div class="review-page">
+      <div class="review-tabs-bar">
+        <SectionTabs v-model="summaryTab" :items="navigationItems" label="学情追踪分类" />
+        <VBtn
+          v-if="summaryTab === 'goals'"
+          class="review-new-goal"
+          variant="flat"
           rounded="lg"
-          elevation="0"
-        >
-          <div class="section-setting-row">
-            <div class="section-setting-copy">
-              <strong>启用自动检查</strong
-              ><small>开启后从当天开始计算；关闭期间不计算。</small>
-            </div>
-            <VSwitch
-              v-model="reviewEnabledDraft"
-              color="primary"
-              inset
-              hide-details
-              aria-label="启用进度追因自动检查"
-            />
-          </div>
-          <VDivider class="review-row-divider" />
-          <div class="section-setting-row">
-            <div class="section-setting-copy">
-              <strong>检查时间</strong
-              ><small>每天到达该时间后开始检查前一天的学习完成情况。</small>
-            </div>
-            <div class="plan-time-select review-time-select">
-              <VSelect
-                v-model="reviewCheckHourModel"
-                :items="hourOptions"
-                aria-label="检查时间小时"
-                variant="outlined"
-                density="comfortable"
-                hide-details
-              /><span>:</span
-              ><VSelect
-                v-model="reviewCheckMinuteModel"
-                :items="minuteOptions"
-                aria-label="检查时间分钟"
-                variant="outlined"
-                density="comfortable"
-                hide-details
-              />
-            </div>
-          </div>
-          <VDivider class="review-row-divider" />
-          <div class="section-setting-row">
-            <div class="section-setting-copy">
-              <strong>检查范围</strong
-              ><small>汇总全天时长，或分别检查每个学习项目。</small>
-            </div>
-            <VBtnToggle
-              v-model="reviewMode"
-              mandatory
-              color="primary"
-              variant="tonal"
-              density="compact"
-              aria-label="检查范围"
-              ><VBtn value="total" prepend-icon="mdi-chart-donut">总时长</VBtn
-              ><VBtn value="project" prepend-icon="mdi-view-grid-outline"
-                >分项目</VBtn
-              ></VBtnToggle
-            >
-          </div>
-          <VDivider class="review-row-divider" />
-          <div class="section-setting-row">
-            <div class="section-setting-copy">
-              <strong>最低完成比例</strong
-              ><small>实际时长达到计划时长的设定比例即视为达标。</small>
-            </div>
-            <VNumberInput
-              v-model="reviewThreshold"
-              class="review-number-input"
-              :min="1"
-              :max="100"
-              :step="1"
-              :precision="0"
-              control-variant="stacked"
-              density="compact"
-              variant="solo-filled"
-              flat
-              hide-details
-              suffix="%"
-              aria-label="最低完成比例"
-            />
-          </div>
-          <div class="section-card-actions">
-            <VBtn
-              class="review-save-button"
-              color="primary"
-              variant="tonal"
-              size="small"
-              prepend-icon="mdi-content-save-outline"
-              :disabled="!reviewSettingsDirty"
-              :loading="reviewSettingsSaving"
-              @click="saveReviewSettings"
-              >保存设置</VBtn
-            >
-          </div>
-          <VDivider class="review-section-divider" />
-          <section
-            class="review-history-section"
-            aria-labelledby="review-history-title"
-          >
-            <div class="section-card-header">
-              <div class="section-card-title">
-                <VIcon icon="mdi-history" />
-                <div>
-                  <h2 id="review-history-title">每日检查结果</h2>
-                  <p>按日期查看达标结果和已填写的追因。</p>
-                </div>
-              </div>
-              <VChip size="small" label variant="tonal" color="primary"
-                >共 {{ reviewHistory.length }} 条记录</VChip
-              >
-            </div>
-            <div class="review-records-list">
-              <div v-if="!reviewHistory.length" class="section-empty">
-                <div class="review-empty-illustration">
-                  <VIcon icon="mdi-clipboard-text-clock-outline" />
-                </div>
-                <b>暂无检查结果</b>
-              </div>
-              <article
-                v-for="entry in reviewHistory"
-                :key="entry.day"
-                class="review-record"
-              >
-                <div class="review-record-top">
-                  <b>{{ formatDateChinese(entry.day) }} · {{ entry.status === "passed" ? "已达标" : "未达标" }}</b
-                  ><small
-                    >计划 {{ fmt(entry.plannedSeconds) }} · 实际
-                    {{ fmt(entry.actualSeconds) }} · 目标
-                    {{ entry.threshold }}%</small
-                  >
-                </div>
-                <div
-                  v-for="item in entry.items"
-                  :key="item.subjectId"
-                  class="review-record-reason"
-                  :class="{ 'review-record-reason-by-project': entry.mode === 'project' }"
-                >
-                  <div class="review-record-project">
-                    <strong>{{ entry.mode === "total" ? "未达标原因" : item.subjectName }}</strong>
-                    <small v-if="entry.mode === 'project'">
-                      计划 {{ fmt(item.plannedSeconds) }} · 实际 {{ fmt(item.actualSeconds) }}
-                    </small>
-                  </div>
-                  <span>{{ item.reason }}</span>
-                </div>
-              </article>
-            </div>
-          </section>
-        </VCard>
+          prepend-icon="mdi-plus"
+          @click="openNewGoal"
+        >新建目标</VBtn>
+      </div>
+      <div class="review-content-area">
+        <GoalsPanel v-if="summaryTab === 'goals'" ref="goalsPanel" />
+        <div v-else class="review-learning">
+          <ReviewSettingsCard />
+          <DailyResultsCard />
+        </div>
       </div>
     </div>
 
@@ -233,6 +48,75 @@ function selectSection(key: string) {
 </template>
 
 <style scoped>
+/* 横向页签骨架：替换原来的大横幅与竖向二级导航。 */
+.review-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  block-size: calc(100dvh - var(--workspace-titlebar-height) - var(--space-3) - var(--space-4));
+  min-block-size: 0;
+  min-inline-size: 0;
+}
+
+.review-tabs-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  min-inline-size: 0;
+  border-block-end: 1px solid var(--outline-today);
+}
+
+.review-new-goal.v-btn {
+  flex: none;
+  min-inline-size: 120px;
+  block-size: var(--size-list-action);
+  padding-inline: var(--space-4);
+  border-radius: var(--shape-small);
+  background: var(--surface-today-button);
+  color: var(--color-today-accent);
+  font-size: var(--text-setting);
+  font-weight: var(--weight-medium);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.review-new-goal.v-btn:hover {
+  background: var(--surface-action-hover);
+}
+
+.review-new-goal.v-btn:hover :deep(.v-btn__overlay) {
+  opacity: 0;
+}
+
+.review-content-area {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+
+.review-learning {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-5);
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+
+/* 进度追因页脱离拼接面板后，恢复独立白底细描边卡片。 */
+.review-app.settings-app .review-page .review-content-area > .review-unified-panel.section-card.v-card {
+  height: auto;
+  max-height: none;
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--outline-today) !important;
+  border-radius: var(--shape-medium) !important;
+  background: var(--surface-app);
+  box-shadow: var(--elevation-today-card);
+}
+
 .section-card-header {
   display: flex;
   align-items: center;

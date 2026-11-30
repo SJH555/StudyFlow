@@ -11,6 +11,7 @@
   --text-caption: 11px;
   --text-small: 12px;
   --text-body: 13px;
+  --text-setting: 14px;
   --text-title: 16px;
   --text-heading: 20px;
   --text-metric: 27px;
@@ -19,27 +20,50 @@
   --weight-strong: 650;
   --size-list-action: 36px;
   --size-today-tabs: 44px;
+  --size-rest-orb: 114px;
+  --size-today-learning-button: 146px;
   --size-list-action-width: 76px;
   --size-field: 48px;
   --size-section-header: 117px;
   --nav-resize-handle-active: #9bb4f4;
   --nav-resize-handle-focus: #2863f4;
-  --surface-today-selected: #d8dcfb;
+  --surface-today-button: #e8f0fd;
+  --surface-action-hover: #e4e9f3;
+  --surface-subject-stop: #faf0db;
+  --surface-learning-action-neutral: #ececeb;
+  --surface-chart-switch-neutral: #eaeaec;
+  --surface-finish-confirm: #f5dcda;
+  --surface-finish-confirm-hover: #edc5c2;
+  --color-finish-confirm: #aa353b;
+  --color-finish-continue: #000000;
+  --surface-today-progress-track: #e1ecfd;
+  --color-today-accent: #2f5794;
   --color-today-action: #4f3acc;
-  --color-today-progress: #8166d9;
   --color-today-muted: #515661;
+  --color-today-progress: #4982cb;
   --outline-today: #dde1ed;
-  --elevation-today-nav: 2px 0 5px rgba(65, 51, 105, .09),
+  --elevation-primary-nav: 2px 0 5px rgba(65, 51, 105, .09),
     8px 2px 18px rgba(65, 51, 105, .10);
+  --surface-rest-orb: radial-gradient(
+    ellipse at 32% 24%,
+    color-mix(in srgb, var(--surface-app) 60%, var(--surface-today-button)),
+    var(--surface-today-button) 60%,
+    var(--surface-today-progress-track)
+  );
+  --outline-rest-orb: color-mix(in srgb, var(--color-today-progress) 50%, var(--outline-today));
+  --elevation-rest-orb:
+    0 3px 8px color-mix(in srgb, var(--color-today-accent) 19%, transparent),
+    0 1px 3px color-mix(in srgb, var(--ink) 9%, transparent);
   --elevation-today-card: 0 3px 10px rgba(65, 51, 105, .06);
-  --elevation-today-ring: 0 2px 6px rgba(65, 51, 105, .04);
+  --elevation-today-ring:
+    0 3px 10px color-mix(in srgb, var(--ink) 14%, transparent),
+    0 0 15px 3px color-mix(in srgb, var(--surface-today-progress-track) 55%, transparent);
   --canvas-study: rgb(247 249 254);
-  --outline-notice: #dfe1e5;
   --outline-note: #a4afb8;
   --surface-version-tag: rgb(232 232 232);
   --color-plan-learning: #5484e0;
   --color-actual-learning: #c48233;
-  --elevation-notice: 0 8px 24px color-mix(in srgb, var(--ink) 12%, transparent);
+  --elevation-notice: 0 4px 12px color-mix(in srgb, var(--ink) 12%, transparent);
   --elevation-panel: 0 8px 26px color-mix(in srgb, var(--ink) 4%, transparent);
   --elevation-panel-raised: 0 4px 14px color-mix(in srgb, var(--ink) 6%, transparent);
   --elevation-item: 0 4px 16px color-mix(in srgb, var(--ink) 4%, transparent);

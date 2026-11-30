@@ -180,6 +180,20 @@ export const useSubjectsStore = defineStore("subjects", () => {
     }
   }
 
+  async function undoSubjectDelete(id: number) {
+    if (savingSubject.value) return;
+    savingSubject.value = true;
+    try {
+      await api.undoSubjectDelete(id);
+      await refreshProjectAndPlan();
+      appStore.notifyTop("已撤销项目删除");
+    } catch (error) {
+      appStore.setError(error);
+    } finally {
+      savingSubject.value = false;
+    }
+  }
+
   async function restoreSubject(subject: Subject) {
     try {
       await api.updateSubject({ ...subject, archived: false, deleted: false });
@@ -208,6 +222,7 @@ export const useSubjectsStore = defineStore("subjects", () => {
     beginDeleteSubject,
     cancelDeleteSubject,
     deleteSubject,
+    undoSubjectDelete,
     restoreSubject,
   };
 });

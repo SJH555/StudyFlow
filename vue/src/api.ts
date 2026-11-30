@@ -48,6 +48,8 @@ export type Plan = {
 export type Session = {
   id: number
   planVersionId?: number
+  // 记录绑定的计划版本自定义色，为空时使用项目颜色。
+  planColor?: string
   breakMinutes?: number
   planId: number | null
   subjectId: number
@@ -191,6 +193,8 @@ export const api = {
   updateSubject: (subject: Subject) => request<Subject>('subjects', 'PUT', subject),
   deleteSubject: (id: number, expectedDay: string) =>
     request<{ ok: boolean } | EffectiveDayChanged>(confirmEffectiveDay('subjects?id=' + id, expectedDay), 'DELETE'),
+  undoSubjectDelete: (id: number) =>
+    request<{ ok: boolean }>(`subjects?id=${id}&action=undo-delete`, 'PATCH'),
 
   plans: () => request<Plan[]>('plans'),
   managedPlans: () => request<Plan[]>('plans?management=true'),
@@ -199,7 +203,7 @@ export const api = {
     const query = new URLSearchParams(dates.map(day => ['date', day]))
     return request<Record<string, DailyPlanHistory>>('plans?' + query.toString())
   },
-  changePlanStatus: (id: number, status: 'active' | 'stopped') =>
+  changePlanStatus: (id: number, status: 'active' | 'stopped' | 'undo-delete') =>
     request<{ effectiveDay: string }>('plans?id=' + id + '&status=' + status, 'PATCH'),
   addPlan: (p: Partial<Plan>) => request<Plan>('plans', 'POST', p),
   updatePlan: (p: Plan) => request<Plan>('plans', 'PUT', p),
@@ -216,6 +220,8 @@ export const api = {
     request<{ id: number }>('sessions/0', 'POST', { action: 'start', subjectId, planId }),
   finish: (id: number, action = 'stop') =>
     request<{ ok: boolean; saved: boolean }>('sessions/' + id, 'POST', { action }),
+  updateSession: (id: number, input: { subjectId: number; startAt: string; endAt: string; note: string; planConflictToken?: string }) =>
+    request<{ ok: boolean } | { planConflict: ManualPlanConflict }>(`sessions/${id}`, 'PATCH', input),
   deleteSession: (id: number) => request('sessions/' + id, 'DELETE'),
   addSession: (data: unknown) => request<{ id: number; duration: number } | { planConflict: ManualPlanConflict }>('sessions', 'POST', data),
 

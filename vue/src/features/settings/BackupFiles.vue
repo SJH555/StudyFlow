@@ -92,24 +92,24 @@ onScopeDispose(() => {
 </script>
 
 <template>
-  <section class="backup-files" aria-labelledby="backup-files-title">
-    <div class="backup-file-row">
-      <div class="section-setting-copy">
-        <h2 id="backup-files-title">数据迁移</h2>
+  <section class="settings-card" aria-labelledby="backup-files-title">
+    <div class="settings-row">
+      <div class="settings-row-copy">
+        <strong id="backup-files-title">数据迁移</strong>
         <small>导出全部学习数据和应用内设置，或从文件恢复。</small>
       </div>
-      <div class="backup-file-actions">
+      <div class="settings-row-actions">
         <VBtn
-          color="primary"
-          variant="tonal"
+          class="settings-primary"
+          variant="flat"
           rounded="lg"
           :loading="busy === 'export'"
           :disabled="!!busy"
           @click="exportData"
         >导出</VBtn>
         <VBtn
-          color="primary"
-          variant="tonal"
+          class="settings-primary"
+          variant="flat"
           rounded="lg"
           :loading="busy === 'preview'"
           :disabled="!!busy"
@@ -167,49 +167,10 @@ onScopeDispose(() => {
 </template>
 
 <style scoped>
-.backup-files {
-  border-top: 1px solid var(--outline-card);
-  padding-block: var(--space-5);
-}
-
-.backup-files h2 {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 650;
-}
-
-.backup-file-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: "heading ." "description actions";
-  gap: var(--space-1) var(--space-4);
-}
-
-.backup-file-row .section-setting-copy {
-  display: contents;
-}
-
-.backup-file-row h2 {
-  grid-area: heading;
-}
-
-.backup-file-row small {
-  grid-area: description;
-}
-
-.backup-file-actions,
 .restore-actions {
   display: flex;
   gap: var(--space-2);
   margin-inline-start: auto;
-}
-
-.backup-file-actions {
-  grid-area: actions;
-  align-self: center;
-  align-items: center;
-  /* 按小字这一行居中，按钮高度不把标题和说明撑开。 */
-  block-size: 0;
 }
 
 .restore-preview {

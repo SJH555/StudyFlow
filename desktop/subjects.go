@@ -1,15 +1,15 @@
 package main
 
 import (
-	"exam_notify/internal/infrastructure/persistence"
-
 	"encoding/json"
-	"exam_notify/internal/modules/schedule"
-	"exam_notify/internal/shared/studycalendar"
 	"net/http"
+	"strconv"
 	"time"
 
+	"exam_notify/internal/infrastructure/persistence"
+	"exam_notify/internal/modules/schedule"
 	"exam_notify/internal/modules/subjects"
+	"exam_notify/internal/shared/studycalendar"
 )
 
 // Subject 是学习科目领域模型在桌面绑定层的别名。
@@ -72,6 +72,21 @@ func (a *App) subjects(db *persistence.Queries, w http.ResponseWriter, r *http.R
 			return
 		}
 		writeJSON(w, item)
+	case http.MethodPatch:
+		q := r.URL.Query()
+		if !history || q.Get("action") != "undo-delete" {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		id, err := strconv.ParseInt(q.Get("id"), 10, 64)
+		if err == nil {
+			err = subjects.UndoDelete(db, id, now)
+		}
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		writeJSON(w, map[string]bool{"ok": true})
 	case http.MethodDelete:
 		id := r.URL.Query().Get("id")
 		var err error

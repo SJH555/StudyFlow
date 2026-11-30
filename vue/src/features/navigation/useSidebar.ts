@@ -42,7 +42,7 @@ export function useSidebar() {
     { immediate: true },
   );
 
-  let sidebarResizing = false;
+  let resizeOrigin: { x: number; width: number } | null = null;
 
   function saveSidebarWidth() {
     void settingsStore.saveNavigationWidth("primary", sidebarWidth.value);
@@ -50,21 +50,24 @@ export function useSidebar() {
 
   function beginSidebarResize(event: PointerEvent) {
     if (event.button !== 0) return;
+    const handle = event.currentTarget as HTMLElement;
+    const sidebar = handle.parentElement;
+    if (!sidebar) return;
     event.preventDefault();
-    sidebarResizing = true;
+    resizeOrigin = { x: event.clientX, width: sidebar.getBoundingClientRect().width };
     document.body.classList.add("sidebar-resizing");
-    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    handle.setPointerCapture(event.pointerId);
   }
 
   function moveSidebarResize(event: PointerEvent) {
-    if (!sidebarResizing) return;
+    if (!resizeOrigin) return;
     event.preventDefault();
-    sidebarWidth.value = clampSidebarWidth(event.clientX - 8);
+    sidebarWidth.value = clampSidebarWidth(resizeOrigin.width + event.clientX - resizeOrigin.x);
   }
 
   function endSidebarResize(event: PointerEvent) {
-    if (!sidebarResizing) return;
-    sidebarResizing = false;
+    if (!resizeOrigin) return;
+    resizeOrigin = null;
     document.body.classList.remove("sidebar-resizing");
     const handle = event.currentTarget as HTMLElement;
     if (handle.hasPointerCapture(event.pointerId))

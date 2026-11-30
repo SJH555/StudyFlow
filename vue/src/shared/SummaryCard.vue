@@ -2,7 +2,7 @@
 defineProps<{
   label: string;
   icon: string;
-  tone: "primary" | "warning" | "success";
+  tone: "primary" | "warning" | "success" | "danger";
   tall?: boolean;
 }>();
 </script>
@@ -29,55 +29,45 @@ defineProps<{
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--outline-card);
+  min-block-size: 88px;
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--outline-today);
   border-radius: var(--shape-medium);
   background: var(--surface-app);
-  box-shadow: var(--elevation-item);
-}
-
-.summary-card--tall.v-card {
-  min-block-size: calc(var(--size-field) * 2 + var(--space-5));
-  padding: var(--space-4) var(--space-5);
-  border-color: var(--summary-accent);
-  box-shadow:
-    var(--elevation-item),
-    0 4px 14px color-mix(in oklab, var(--summary-accent) 18%, transparent);
+  box-shadow: var(--elevation-today-card);
 }
 
 .summary-card-content {
-  display: grid;
-  gap: var(--space-2);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-self: stretch;
+  gap: var(--space-3);
   min-inline-size: 0;
 }
 
 .summary-card-content > span,
 .summary-card-content > small {
-  color: var(--muted);
-  font-size: var(--text-small);
+  color: var(--color-today-muted);
+  font-size: var(--text-body);
 }
 
 .summary-card-content strong {
   color: var(--ink);
   font-size: var(--text-metric);
+  font-weight: var(--weight-strong);
   line-height: 1;
-}
-
-.summary-card-content strong :deep(em) {
-  margin-inline-start: 2px;
-  font-size: var(--text-body);
-  font-style: normal;
 }
 
 .summary-card-icon {
   display: grid;
   place-items: center;
   flex: none;
-  inline-size: var(--size-list-action);
-  block-size: var(--size-list-action);
-  border-radius: var(--shape-medium);
+  inline-size: 40px;
+  block-size: 40px;
+  border-radius: var(--shape-small);
   color: var(--summary-accent);
-  background: color-mix(in srgb, var(--summary-accent) 12%, var(--surface-card));
+  background: var(--summary-icon-surface, color-mix(in srgb, var(--summary-accent) 12%, var(--surface-app)));
 }
 
 .summary-card-icon .v-icon {
@@ -85,14 +75,21 @@ defineProps<{
 }
 
 .summary-card--primary {
-  --summary-accent: var(--review-primary, rgb(var(--v-theme-primary)));
+  --summary-accent: var(--color-today-accent);
+  --summary-icon-surface: var(--surface-today-button);
 }
 
 .summary-card--warning {
-  --summary-accent: rgb(var(--v-theme-warning));
+  --summary-accent: rgb(var(--v-theme-on-directory-status));
+  --summary-icon-surface: var(--surface-subject-stop);
 }
 
 .summary-card--success {
   --summary-accent: rgb(var(--v-theme-success));
+}
+
+.summary-card--danger {
+  --summary-accent: var(--color-finish-confirm);
+  --summary-icon-surface: var(--surface-finish-confirm);
 }
 </style>

@@ -27,6 +27,10 @@ export function useLifecycle(deps: LifecycleDeps) {
       (event.key === "Tab" || event.key.startsWith("Arrow") || event.key === "Enter" || event.key === " ")) {
       focusRoot.removeAttribute("data-pointer-focus");
     }
+    // ESC 不是导航键，保持指针焦点模式，避免浏览器切到 :focus-visible 后闪出描边。
+    if (event.key === "Escape") {
+      focusRoot.setAttribute("data-pointer-focus", "");
+    }
     if (event.key === "Tab" && !event.altKey) {
       event.preventDefault();
       event.stopImmediatePropagation();
@@ -47,6 +51,9 @@ export function useLifecycle(deps: LifecycleDeps) {
 
   let tick = 0;
   const refreshClock = () => appStore.tick();
+  const syncFocusFullscreen = () => {
+    if (appStore.focusMode && !document.fullscreenElement) appStore.exitFocus();
+  };
   const refreshVisibleClock = () => {
     if (document.visibilityState === "visible") refreshClock();
   };
@@ -64,6 +71,7 @@ export function useLifecycle(deps: LifecycleDeps) {
     Events.On("common:WindowFocus", () => reviewStore.checkDailyReview());
     Events.On("common:WindowFocus", refreshClock);
     window.addEventListener("focus", refreshClock);
+    document.addEventListener("fullscreenchange", syncFocusFullscreen);
     document.addEventListener("visibilitychange", refreshVisibleClock);
     window.addEventListener("focus", reviewStore.checkDailyReview);
     Events.On("common:WindowMaximise", () => (windowsMaximised.value = true));
@@ -124,6 +132,7 @@ export function useLifecycle(deps: LifecycleDeps) {
     window.removeEventListener("resize", statsStore.resizeCharts);
     window.removeEventListener("focus", reviewStore.checkDailyReview);
     window.removeEventListener("focus", refreshClock);
+    document.removeEventListener("fullscreenchange", syncFocusFullscreen);
     document.removeEventListener("visibilitychange", refreshVisibleClock);
     document.removeEventListener("copy", preventDataCopy);
     document.removeEventListener("pointerdown", closePlanNoteOutside);

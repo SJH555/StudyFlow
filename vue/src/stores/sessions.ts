@@ -16,15 +16,18 @@ export const useSessionsStore = defineStore("sessions", () => {
   const manual = useManualDraft();
 
   const sessions = ref<Session[]>([]);
+  const recordRevision = ref(0);
   const liveSession = ref<Session | null>(null);
   let selectedLoadSequence = 0;
   let todayLoadSequence = 0;
   let manualDateSequence = 0;
   let stopping = false;
+  let savingTodayPause = false;
   const startingPlanId = ref(0);
   const pendingStartPlan = ref<Plan | null>(null);
   const showFinishConfirm = ref(false);
   const deleteSessionTarget = ref<Session | null>(null);
+  const deletingSession = ref(false);
   const showBreakExhausted = ref(false);
   const showBreakReminder = ref(false);
   const breakReminderSubject = ref("");
@@ -83,8 +86,10 @@ export const useSessionsStore = defineStore("sessions", () => {
     }
   }
 
-  function openManual() {
+  function openManual(day = dateKey(new Date())) {
     if (manual.manualSaving.value) return;
+    manual.editingRecord.value = null;
+    manual.manualNote.value = "";
     const now = new Date();
     const end = Math.max(10, now.getHours() * 60 + now.getMinutes());
     const start = Math.max(0, end - 60);
@@ -93,7 +98,26 @@ export const useSessionsStore = defineStore("sessions", () => {
     manual.manualEndHour.value = String(Math.floor(end / 60)).padStart(2, "0");
     manual.manualEndMinute.value = String(end % 60).padStart(2, "0");
     manual.manualSubject.value = 0;
-    void chooseManualDate(dateKey(now));
+    void chooseManualDate(day);
+    manual.showManual.value = true;
+  }
+
+  function openRecordEdit(session: Session) {
+    if (manual.manualSaving.value || !session.endAt) return;
+    manual.editingRecord.value = session;
+    const interval = manual.originalInterval.value;
+    if (!interval) {
+      manual.editingRecord.value = null;
+      appStore.notifyTop("学习记录时间无效");
+      return;
+    }
+    manual.manualStartHour.value = interval.start.time.slice(0, 2);
+    manual.manualStartMinute.value = interval.start.time.slice(3);
+    manual.manualEndHour.value = interval.end.time.slice(0, 2);
+    manual.manualEndMinute.value = interval.end.time.slice(3);
+    manual.manualSubject.value = session.subjectId;
+    manual.manualNote.value = session.note ?? "";
+    void chooseManualDate(interval.start.date);
     manual.showManual.value = true;
   }
 
@@ -108,6 +132,10 @@ export const useSessionsStore = defineStore("sessions", () => {
     try {
       const items = await api.subjectsForManualDate(date);
       if (sequence !== manualDateSequence) return;
+      const record = manual.editingRecord.value;
+      if (record && date === manual.originalInterval.value?.start.date && !items.some((item) => item.id === record.subjectId)) {
+        items.push({ id: record.subjectId, name: record.subject, color: record.color, sortOrder: null, archived: true, deleted: false });
+      }
       manual.manualSubjects.value = items;
       manual.manualSubject.value = items.some((item) => item.id === previousSubject)
         ? previousSubject
@@ -117,14 +145,6 @@ export const useSessionsStore = defineStore("sessions", () => {
     } finally {
       if (sequence === manualDateSequence) manual.manualSubjectsLoading.value = false;
     }
-  }
-
-  function startCurrent() {
-    if (!plansStore.currentPlan) {
-      appStore.notifyTop("当前没有正在进行的学习计划");
-      return;
-    }
-    start(plansStore.currentPlan);
   }
 
   async function start(p: Plan) {
@@ -199,20 +219,28 @@ export const useSessionsStore = defineStore("sessions", () => {
   }
 
   async function toggleTodayPause() {
+    if (savingTodayPause) return;
+    const pausing = !todayPaused.value;
+    if (pausing && (active.value || startingPlanId.value)) {
+      appStore.notifyTop(
+        active.value ? "请先结束本次学习，再暂停今日计划" : "正在开始学习，请稍候",
+      );
+      return;
+    }
     const previous = settingsStore.settings.pausedPlanDate || "";
+    const next = pausing ? appStore.todayKey : "";
+    savingTodayPause = true;
+    settingsStore.settings.pausedPlanDate = next;
     try {
-      if (!todayPaused.value && active.value)
-        await api.finish(active.value.id, "pause-day");
-      settingsStore.settings.pausedPlanDate = todayPaused.value
-        ? ""
-        : appStore.todayKey;
-      await api.saveSettings({ pausedPlanDate: settingsStore.settings.pausedPlanDate });
-      await refreshToday();
-      appStore.notifyTop(todayPaused.value ? "今日计划已暂停" : "今日计划已恢复");
+      await api.saveSettings({ pausedPlanDate: next });
     } catch (e) {
       settingsStore.settings.pausedPlanDate = previous;
       appStore.setError(e);
+      return;
+    } finally {
+      savingTodayPause = false;
     }
+    appStore.notifyTop(pausing ? "今日计划已暂停" : "今日计划已恢复");
   }
 
   async function stop() {
@@ -305,41 +333,43 @@ export const useSessionsStore = defineStore("sessions", () => {
   }
 
   async function saveManual(planConflictToken?: string) {
-    if (manual.manualSaving.value || manual.manualSubjectsLoading.value) return;
+    if (manual.manualSaving.value) return;
+    if (manual.manualSubjectsLoading.value) {
+      appStore.notifyTop("正在加载该日期可用的学习项目，请稍候");
+      return;
+    }
     const day = manual.manualDate.value;
-    if (!day) return;
+    if (!day) {
+      appStore.notifyTop("请选择学习日期");
+      return;
+    }
     manual.manualSaving.value = true;
     try {
-      const startTime =
-          manual.manualStartHour.value + ":" + manual.manualStartMinute.value,
-        endTime = manual.manualEndHour.value + ":" + manual.manualEndMinute.value;
       if (!manual.manualSubjects.value.some((item) => item.id === manual.manualSubject.value)) {
-        appStore.notifyTop("请选择学习项目");
+        appStore.notifyTop(manual.manualSubjects.value.length ? "请选择学习项目" : "这天没有可用的学习项目");
         return;
       }
       if (manual.manualTimeError.value) {
         appStore.notifyTop(manual.manualTimeError.value);
         return;
       }
-      const start = new Date(`${day}T${startTime}:00+08:00`),
-        end = new Date(`${day}T${endTime}:00+08:00`);
-      if (end <= start) {
-        appStore.notifyTop("结束时间必须晚于开始时间");
-        return;
-      }
-      const result = await api.addSession({
+      const record = manual.editingRecord.value;
+      const input = {
         subjectId: manual.manualSubject.value,
-        startAt: start.toISOString(),
-        endAt: end.toISOString(),
+        startAt: manual.manualStartAt.value,
+        endAt: manual.manualEndAt.value,
+        note: manual.manualNote.value,
         planConflictToken,
-      });
+      };
+      const result = record ? await api.updateSession(record.id, input) : await api.addSession(input);
       if ("planConflict" in result) {
         manual.manualPlanConflict.value = result.planConflict;
         return;
       }
       manual.showManual.value = false;
-      appStore.notifyTop(`已补录 ${formatDateChinese(day)} 的学习记录`);
-      if (day === appStore.selectedDate) await fetchForDate(day).catch(appStore.setError);
+      recordRevision.value++;
+      appStore.notifyTop(record ? "已保存学习记录" : `已补录 ${formatDateChinese(day)} 的学习记录`);
+      if (day === appStore.selectedDate || manual.originalInterval.value?.start.date === appStore.selectedDate) await fetchForDate(day).catch(appStore.setError);
     } catch (e) {
       manual.manualPlanConflict.value = null;
       appStore.notifyTop(e instanceof Error ? e.message : String(e));
@@ -349,32 +379,37 @@ export const useSessionsStore = defineStore("sessions", () => {
   }
 
   // 进行中的学习（未结束且未暂停）需实时累计：已计秒数 + 本次恢复以来的流逝秒数。
-  function sessionSeconds(s: Session) {
+  function sessionSeconds(s: Session, now = appStore.now) {
     if (s.endAt || s.pausedAt) return s.duration;
     return (
       s.duration +
       Math.max(
         0,
         Math.floor(
-          (appStore.now - new Date(s.resumedAt || s.startAt).getTime()) / 1000,
+          (now - new Date(s.resumedAt || s.startAt).getTime()) / 1000,
         ),
       )
     );
   }
 
   async function deleteSession() {
-    if (!deleteSessionTarget.value) return;
+    if (!deleteSessionTarget.value || deletingSession.value) return;
+    deletingSession.value = true;
     try {
       await api.deleteSession(deleteSessionTarget.value.id);
       deleteSessionTarget.value = null;
+      recordRevision.value++;
       await refreshToday();
     } catch (e) {
       appStore.setError(e);
+    } finally {
+      deletingSession.value = false;
     }
   }
 
   return {
     sessions,
+    recordRevision,
     liveSession,
     active,
     todayPaused,
@@ -382,6 +417,7 @@ export const useSessionsStore = defineStore("sessions", () => {
     pendingStartPlan,
     showFinishConfirm,
     deleteSessionTarget,
+    deletingSession,
     showBreakExhausted,
     showBreakReminder,
     breakReminderSubject,
@@ -391,8 +427,8 @@ export const useSessionsStore = defineStore("sessions", () => {
     loadInitial,
     fetchForDate,
     openManual,
+    openRecordEdit,
     chooseManualDate,
-    startCurrent,
     start,
     startPlanNow,
     toggleTodayPause,

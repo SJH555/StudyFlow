@@ -33,6 +33,14 @@ export const usePlansStore = defineStore("plans", () => {
       .sort((a, b) => a.startTime.localeCompare(b.startTime));
   });
 
+  const nextTodayPlan = computed(() => {
+    const now = new Date(appStore.now);
+    const hour = String(now.getHours()).padStart(2, "0");
+    const minute = String(now.getMinutes()).padStart(2, "0");
+    const currentClock = `${hour}:${minute}`;
+    return todayPlans.value.find((plan) => plan.startTime > currentClock);
+  });
+
   // 所选日期当天的计划列表（今日页与统计页共用）。
   const currentPlans = computed(() => {
     const wd = new Date(appStore.selectedDate + "T12:00:00").getDay();
@@ -42,7 +50,7 @@ export const usePlansStore = defineStore("plans", () => {
   });
 
   // 当前时刻正在进行的计划。
-  const currentPlan = computed(() => {
+  const currentPlanSlot = computed(() => {
     const current = new Date(appStore.now);
     // 同时检查今天与昨天，覆盖跨午夜仍在进行的计划。
     for (const offset of [0, -1]) {
@@ -65,15 +73,14 @@ export const usePlansStore = defineStore("plans", () => {
           hour,
           minute,
         );
-        if (
-          appStore.now >= start.getTime() &&
-          appStore.now < start.getTime() + p.duration * 60_000
-        )
-          return p;
+        const endAt = start.getTime() + p.duration * 60_000;
+        if (appStore.now >= start.getTime() && appStore.now < endAt)
+          return { plan: p, endAt };
       }
     }
     return undefined;
   });
+  const currentPlan = computed(() => currentPlanSlot.value?.plan);
 
   async function fetch() {
     plans.value = await api.plans();
@@ -93,5 +100,5 @@ export const usePlansStore = defineStore("plans", () => {
     plans.value = list;
   }
 
-  return { plans, managedPlans, managedPlansBySubject, todayPlans, currentPlans, currentPlan, fetch, hasPlanEnded, setPlans };
+  return { plans, managedPlans, managedPlansBySubject, todayPlans, nextTodayPlan, currentPlans, currentPlan, currentPlanSlot, fetch, hasPlanEnded, setPlans };
 });

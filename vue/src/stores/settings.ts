@@ -162,13 +162,23 @@ export const useSettingsStore = defineStore("settings", () => {
     }
   }
 
+  // 目标目录已有 study.db 时沿用后端冲突拦截，只把提示换成用户可理解的文案。
+  function reportDirectoryError(error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (message.includes("study.db") || message.includes("空目录")) {
+      appStore.notifyTop("迁移已停止，以免覆盖原有数据", "error");
+      return;
+    }
+    appStore.setError(error);
+  }
+
   async function chooseDataDirectory() {
     try {
       const path = await api.chooseDataDirectory();
       if (path && path !== dataDirectory.value)
         pendingDataDirectory.value = path;
     } catch (e) {
-      appStore.setError(e);
+      reportDirectoryError(e);
     }
   }
 
@@ -235,7 +245,7 @@ export const useSettingsStore = defineStore("settings", () => {
       pendingDataDirectory.value = "";
       appStore.notifyTop("数据目录已更新，原有学习数据已迁移。");
     } catch (e) {
-      appStore.setError(e);
+      reportDirectoryError(e);
     }
   }
 

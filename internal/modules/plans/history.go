@@ -159,15 +159,25 @@ func Management(db *persistence.Queries, now time.Time) ([]Plan, error) {
 	for _, p := range all[tomorrow] {
 		old, exists := current[p.ID]
 		if p.Status == Deleted {
-			// 只保留今天仍存在的计划。当天新增又取消的计划没有已生效的版本。
-			if exists && old.Status != Deleted {
-				old.Status = Deleted
-				old.ManagedActive = old.Active
-				old.Pending = true
-				old.PendingLabel = "明日起删除"
-				old.PendingDay = tomorrow
-				items = append(items, old)
+			if p.EffectiveDay != tomorrow || (exists && old.Status == Deleted) {
+				continue
 			}
+			if !exists {
+				recent, err := historyVersions(db, p.ID, 2)
+				if err != nil {
+					return nil, err
+				}
+				if len(recent) < 2 || recent[1].Status == Deleted {
+					continue
+				}
+				old = recent[1]
+			}
+			old.ManagedActive = old.Active
+			old.Status = Deleted
+			old.Pending = true
+			old.PendingLabel = "明日起删除"
+			old.PendingDay = tomorrow
+			items = append(items, old)
 			continue
 		}
 		p.ManagedActive = !exists || old.Active
@@ -196,10 +206,14 @@ func Management(db *persistence.Queries, now time.Time) ([]Plan, error) {
 
 // HistoryVersions 返回单条计划的版本，按生效日期及保存顺序倒排。
 func HistoryVersions(db *persistence.Queries, id int64) ([]Plan, error) {
+	return historyVersions(db, id, -1)
+}
+
+func historyVersions(db *persistence.Queries, id int64, limit int) ([]Plan, error) {
 	rows, err := db.Query(`SELECT `+versionColumns+` FROM plan_versions p JOIN subject_versions s ON s.id=(
 		SELECT sv.id FROM subject_versions sv WHERE sv.subject_id=p.subject_id AND sv.effective_day<=p.effective_day
 		ORDER BY sv.effective_day DESC,sv.id DESC LIMIT 1
-	) WHERE p.kind='recurring' AND p.plan_id=? ORDER BY p.effective_day DESC,p.id DESC`, id)
+	) WHERE p.kind='recurring' AND p.plan_id=? ORDER BY p.effective_day DESC,p.id DESC LIMIT ?`, id, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -354,18 +368,7 @@ func ChangeStatus(db *persistence.Queries, id int64, status string, now time.Tim
 		unchanged := p.Status == status
 		p.Status = status
 		if status == Active {
-			if err := validateVersionSubject(tx, p, day); err != nil {
-				return err
-			}
-			start, err := schedule.StartMinute(p.StartTime)
-			if err != nil {
-				return err
-			}
-			days, err := schedule.ParseWeekdays(p.Weekdays)
-			if err != nil {
-				return err
-			}
-			if err := checkVersionConflict(tx, p, day, start, days); err != nil {
+			if err := validateActivation(tx, p, day); err != nil {
 				return err
 			}
 		}
@@ -374,6 +377,43 @@ func ChangeStatus(db *persistence.Queries, id int64, status string, now time.Tim
 		}
 		return appendVersion(tx, &p, day)
 	})
+}
+
+// UndoDelete 在删除生效前追加恢复版本，保留删除前的状态和排程内容。
+func UndoDelete(db *persistence.Queries, id int64, now time.Time) error {
+	day := studycalendar.Tomorrow(now)
+	return db.WithTx(func(tx *persistence.Queries) error {
+		recent, err := historyVersions(tx, id, 2)
+		if err != nil {
+			return err
+		}
+		if len(recent) < 2 || recent[0].Status != Deleted ||
+			recent[0].EffectiveDay != day || recent[1].Status == Deleted {
+			return errors.New("该计划没有可撤销的待删除操作")
+		}
+		previous := recent[1]
+		if previous.Status == Active {
+			if err := validateActivation(tx, previous, day); err != nil {
+				return err
+			}
+		}
+		return appendVersion(tx, &previous, day)
+	})
+}
+
+func validateActivation(db *persistence.Queries, p Plan, day string) error {
+	if err := validateVersionSubject(db, p, day); err != nil {
+		return err
+	}
+	start, err := schedule.StartMinute(p.StartTime)
+	if err != nil {
+		return err
+	}
+	days, err := schedule.ParseWeekdays(p.Weekdays)
+	if err != nil {
+		return err
+	}
+	return checkVersionConflict(db, p, day, start, days)
 }
 
 // ForTimerStart 在事务内取得实际使用的版本及其计时边界。

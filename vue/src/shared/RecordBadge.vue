@@ -1,9 +1,9 @@
 <script setup lang="ts">
-defineProps<{ icon: string }>();
+defineProps<{ icon: string; tone?: "primary" | "amber" | "warning" }>();
 </script>
 
 <template>
-  <span class="record-badge">
+  <span class="record-badge" :class="tone && `record-badge--${tone}`">
     <VIcon :icon="icon" size="12" />
     <slot />
   </span>
@@ -23,5 +23,19 @@ defineProps<{ icon: string }>();
   line-height: 1.6;
   white-space: nowrap;
   vertical-align: middle;
+}
+
+.record-badge--primary {
+  background: var(--surface-today-button);
+  color: var(--color-today-accent);
+}
+
+.record-badge--amber {
+  background: var(--surface-subject-stop);
+}
+
+.record-badge--warning {
+  background: var(--surface-finish-confirm);
+  color: var(--color-finish-confirm);
 }
 </style>

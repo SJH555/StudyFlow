@@ -34,6 +34,10 @@ export const useGoalsStore = defineStore("goals", () => {
         return remaining >= 0 && remaining <= 7;
       }).length,
   );
+  // 逾期但未验收的目标仍计入进行中，概况卡额外提示需要处理的数量。
+  const overdueCount = computed(() =>
+    activeGoals.value.filter((goal) => daysRemaining(goal.deadline) < 0).length,
+  );
 
   function daysRemaining(deadline: string) {
     const [year, month, day] = deadline.split("-").map(Number);
@@ -48,17 +52,18 @@ export const useGoalsStore = defineStore("goals", () => {
     return dateKey(new Date(goal.createdAt));
   }
 
-  // 截止日和制定日均按本地自然日计，恰好剩余一半时进入提醒状态。
+  // 按本地自然日计算，剩余不足一半或今天截止时进入提醒状态。
   function countdownTone(goal: Goal) {
     const remaining = daysRemaining(goal.deadline);
     if (remaining < 0) return "overdue";
+    if (remaining === 0) return "soon";
     const [year, month, day] = goal.deadline.split("-").map(Number);
     const [createdYear, createdMonth, createdDay] = createdDate(goal).split("-").map(Number);
     const total = Math.round(
       (Date.UTC(year, month - 1, day) - Date.UTC(createdYear, createdMonth - 1, createdDay)) /
         86_400_000,
     );
-    return remaining * 2 <= total ? "soon" : "upcoming";
+    return remaining * 2 < total ? "soon" : "upcoming";
   }
 
   async function fetch() {
@@ -91,6 +96,7 @@ export const useGoalsStore = defineStore("goals", () => {
     activeGoals,
     acceptedGoals,
     dueSoonCount,
+    overdueCount,
     daysRemaining,
     createdDate,
     countdownTone,

@@ -1,7 +1,6 @@
 import { ref } from "vue";
 import type { Plan } from "../../api";
 import { colorPalette } from "../../shared/constants";
-import { useSubjectDraft } from "../subjects/useSubjectDraft";
 
 // 计划草稿：表单字段、确认状态与备注展开状态；页面与弹窗共享，
 // 应用生命周期内保留（切页不清空），由业务模块封装，不进 Pinia。
@@ -24,14 +23,13 @@ const deletePlanDay = ref("");
 const savingPlan = ref(false);
 const planProjectFilter = ref(0);
 const openPlanNoteId = ref(0);
-const openScheduleNoteId = ref(0);
 
 // 切换计划备注弹窗。
 function togglePlanNote(id: number) {
   openPlanNoteId.value = openPlanNoteId.value === id ? 0 : id;
 }
 
-// 点击备注弹窗外部时关闭全部备注弹窗（含科目视图的备注）。
+// 点击备注弹窗外部时关闭计划备注弹窗。
 function closePlanNoteOutside(event: PointerEvent) {
   if (
     !(event.target instanceof Element) ||
@@ -41,8 +39,6 @@ function closePlanNoteOutside(event: PointerEvent) {
   )
     return;
   openPlanNoteId.value = 0;
-  openScheduleNoteId.value = 0;
-  useSubjectDraft().openSubjectPlanNoteId.value = 0;
 }
 
 export function usePlanDraft() {
@@ -66,7 +62,6 @@ export function usePlanDraft() {
     savingPlan,
     planProjectFilter,
     openPlanNoteId,
-    openScheduleNoteId,
     togglePlanNote,
     closePlanNoteOutside,
   };

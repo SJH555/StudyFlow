@@ -69,6 +69,36 @@ func (a *App) sessionAction(db *persistence.Queries, w http.ResponseWriter, r *h
 			return
 		}
 		writeJSON(w, map[string]any{"ok": true, "saved": saved})
+	case http.MethodPatch:
+		var input struct {
+			sessions.ManualInput
+			Note *string `json:"note"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
+			fail(w, err)
+			return
+		}
+		if input.Note == nil {
+			fail(w, errors.New("缺少备注字段"))
+			return
+		}
+		var err error
+		if input.SubjectID == 0 && input.StartAt == "" && input.EndAt == "" {
+			err = sessions.UpdateNote(db, id, *input.Note)
+		} else {
+			input.ManualInput.Note = *input.Note
+			err = sessions.EditFinished(db, id, input.ManualInput, time.Now())
+		}
+		var warning *sessions.ManualPlanConflict
+		if errors.As(err, &warning) {
+			writeJSON(w, map[string]any{"planConflict": warning})
+			return
+		}
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		writeJSON(w, map[string]bool{"ok": true})
 	case http.MethodDelete:
 		if err := sessions.Delete(db, id); err != nil {
 			fail(w, err)

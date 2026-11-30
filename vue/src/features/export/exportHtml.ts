@@ -21,6 +21,7 @@ type ExportDeps = {
   actualForPeriod: (subjectId?: number) => number;
   notifySuccess: (message: string) => void;
   setError: (error: unknown) => void;
+  scope?: "overview" | "records";
 };
 
 // 导出 HTML 报告：克隆当前统计/活动页面为静态 HTML，图表转为图片后保存文件。
@@ -43,18 +44,42 @@ export async function exportHtmlReport(
     actualForPeriod,
     notifySuccess,
     setError,
+    scope,
   } = deps;
-  const title = kind === "study" ? "学习统计" : "活动提醒";
+  const title = scope === "records"
+    ? "学习记录"
+    : kind === "study" ? "学习统计" : "活动提醒";
   try {
     if (kind === "study") await loadStats();
     await nextTick();
     const source = document.querySelector<HTMLElement>(".content");
     if (!source) throw new Error("当前页面尚未加载完成");
     const copy = source.cloneNode(true) as HTMLElement;
+    // 两个页签各自导出自己的内容，右上角按钮外观保持一致。
+    if (scope === "records") copy.querySelector(".stats-overview")?.remove();
+    if (scope === "overview") copy.querySelector(".stats-records")?.remove();
     const heading = copy.querySelector(".heading-actions");
     if (heading)
       heading.innerHTML = `<span class="export-date">${formatDateChinese(selectedDate.value)}</span>`;
     if (kind === "study") {
+      copy.querySelectorAll(".stats-tabs").forEach((tabs) => tabs.remove());
+      copy.querySelectorAll('[role="tabpanel"]').forEach((panel) => {
+        panel.classList.remove("stats-hidden");
+        panel.removeAttribute("inert");
+        panel.removeAttribute("aria-labelledby");
+        panel.removeAttribute("role");
+      });
+    }
+    // 概览导出时把图表转成图片并补上数据表；学习记录导出只保留记录列表。
+    if (kind === "study" && scope !== "records") {
+      for (const [selector, label] of [
+        [".project-compare-panel", "项目对比"],
+        [".trend-wide", "学习趋势"],
+      ]) {
+        const heading = document.createElement("h2");
+        heading.textContent = label;
+        copy.querySelector(selector)?.prepend(heading);
+      }
       for (const [selector, instance] of [
         [".chart", getChart()],
         [".project-chart", getProjectChart()],
@@ -169,7 +194,7 @@ export async function exportHtmlReport(
         }),
       )
     ).join("\n");
-    const exportCss = `${css}\nbody{min-width:0;background:#fff}.shell{min-height:0}.main{margin-left:0;min-height:0}.content{max-width:1160px;margin:0 auto;padding:32px 28px}.compare-scroll{max-height:none!important;overflow:visible!important}.export-chart-image{display:block;width:100%;object-fit:contain}.export-date,.export-period,.export-field{display:inline-block;padding:8px 12px;background:#eef1ff;border-radius:8px;color:#3445a5;font-size:13px}.export-period{white-space:nowrap}.export-table{width:100%;border-collapse:collapse;margin-top:20px;font-size:13px}.export-table th,.export-table td{padding:10px 12px;text-align:left;border-bottom:1px solid #e8ebf2}.export-table th{background:#eef1ff;color:#35406c}.activity-reminder-card{break-inside:avoid}@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact}.content{padding:12px}.panel,.metric-card{break-inside:avoid}}`;
+    const exportCss = `${css}\nbody{min-width:0;background:#fff}.shell{min-height:0}.main{margin-left:0;min-height:0}.content{max-width:1160px;margin:0 auto;padding:32px 28px}.stats-page--records{block-size:auto}.stats-records{min-block-size:0}.stats-record-scroll{overflow:visible;max-block-size:none}.export-chart-image{display:block;width:100%;object-fit:contain}.export-date,.export-period,.export-field{display:inline-block;padding:8px 12px;background:#eef1ff;border-radius:8px;color:#3445a5;font-size:13px}.export-period{white-space:nowrap}.export-table{width:100%;border-collapse:collapse;margin-top:20px;font-size:13px}.export-table th,.export-table td{padding:10px 12px;text-align:left;border-bottom:1px solid #e8ebf2}.export-table th{background:#eef1ff;color:#35406c}.activity-reminder-card{break-inside:avoid}@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact}.content{padding:12px}.panel,.metric-card{break-inside:avoid}}`;
     const html = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} · ${selectedDate.value}</title><style>${exportCss}</style></head><body><div class="shell"><main class="main">${copy.outerHTML}</main></div></body></html>`;
     const path = await api.saveHtml(
       `${title}-${selectedDate.value}.html`,
@@ -182,7 +207,11 @@ export async function exportHtmlReport(
 }
 
 // 导出当前页面的 HTML 报告：统计页复用 stats store 的数据与页面注入的图表实例。
-export async function exportHtml(kind: "study" | "activity") {
+// scope 指定统计页的页签，让两个页签的导出按钮分别导出各自内容。
+export async function exportHtml(
+  kind: "study" | "activity",
+  scope?: "overview" | "records",
+) {
   const appStore = useAppStore();
   const statsStore = useStatsStore();
   const { selectedDate } = storeToRefs(appStore);
@@ -202,5 +231,6 @@ export async function exportHtml(kind: "study" | "activity") {
     actualForPeriod: statsStore.actualForPeriod,
     notifySuccess: (message) => appStore.notifyTop(message, "success"),
     setError: appStore.setError,
+    scope,
   });
 }

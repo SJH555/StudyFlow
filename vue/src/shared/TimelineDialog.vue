@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useId } from "vue";
 
-defineProps<{ title: string; subtitle: string }>();
+defineProps<{ title: string; subtitle: string; hideDivider?: boolean; maxWidth?: string }>();
 const open = defineModel<boolean>({ default: false });
 const titleId = useId();
 </script>
@@ -10,14 +10,14 @@ const titleId = useId();
   <VDialog
     v-model="open"
     :z-index="10"
-    max-width="1000"
+    :max-width="maxWidth ?? '1000'"
     :aria-labelledby="titleId"
   >
     <VCard class="today-schedule-dialog" rounded="xl">
       <div class="today-schedule-header">
         <div>
           <h2 :id="titleId">{{ title }}</h2>
-          <p>{{ subtitle }}</p>
+          <p v-if="subtitle">{{ subtitle }}</p>
         </div>
         <VBtn
           icon="mdi-close"
@@ -26,7 +26,7 @@ const titleId = useId();
           @click="open = false"
         />
       </div>
-      <VDivider />
+      <VDivider v-if="!hideDivider" />
       <slot />
     </VCard>
   </VDialog>
@@ -52,6 +52,11 @@ const titleId = useId();
   margin: 0;
   font-size: 21px;
   line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+:global(.today-schedule-header > div) {
+  min-width: 0;
 }
 
 :global(.today-schedule-header p) {

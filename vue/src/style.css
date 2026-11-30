@@ -6,7 +6,6 @@
   --muted: #929189;
   --line: #eeede7;
   --green: #6f9d7e;
-  --goal-upcoming-color: rgb(76, 175, 80);
 }
 * {
   box-sizing: border-box;
@@ -26,36 +25,22 @@ button {
   cursor: pointer;
 }
 .shell {
+  --sidebar-layout-width: min(var(--sidebar-width), max(180px, 22vw));
+  --workspace-titlebar-height: 0px;
   min-height: 100vh;
-}
-.sidebar {
-  position: fixed;
-  inset: 0 auto 0 0;
-  border-right: 1px solid #f0efe9;
-  display: flex;
-  flex-direction: column;
-  z-index: 2;
-}
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  padding: 0 11px 39px;
-}
-.brand b {
-  display: block;
-}
-.brand small {
-  color: #aaa89f;
-  font-size: 9px;
-  letter-spacing: 1.7px;
-  margin-top: 1px;
-}
-.sidebar-bottom {
-  margin-top: auto;
 }
 .main {
   min-height: 100vh;
+}
+
+.shell > .main {
+  margin-inline: calc(var(--sidebar-layout-width) + var(--space-3) + var(--space-4)) var(--space-2);
+  padding-top: var(--workspace-titlebar-height);
+}
+
+/* 设置页沿用通用主导航间距，与学情追踪等页面对齐。 */
+.shell > .main.settings-main {
+  margin-inline-start: calc(var(--sidebar-layout-width) + var(--space-3) + var(--space-4));
 }
 .content {
   margin: 0 auto;
@@ -165,6 +150,17 @@ button {
   color: #aaa89f;
   padding: 15px 0;
 }
+.directory-empty-state {
+  display: grid;
+  min-block-size: 100%;
+  place-items: center;
+  margin: 0;
+  padding: var(--space-4);
+  color: var(--color-today-muted);
+  font-size: var(--text-title);
+  text-align: center;
+}
+
 .panel {
   border: 1px solid #eeede7;
 }
@@ -247,13 +243,6 @@ button {
   resize: vertical;
 }
 /* Functional, low-noise layout */
-.main {
-  padding-top: 0;
-}
-.brand small {
-  display: none;
-}
-
 /* Readable typography and calmer hierarchy */
 :root {
   font-size: 16px;
@@ -263,20 +252,6 @@ button {
 body {
   font-size: 16px;
   line-height: 1.55;
-}
-.sidebar {
-  width: 250px;
-  padding: 30px 18px 18px;
-}
-.main {
-  margin-left: 250px;
-}
-.brand {
-  padding-bottom: 36px;
-}
-.brand b {
-  font-size: 19px;
-  letter-spacing: 0;
 }
 .content {
   max-width: 1320px;
@@ -369,12 +344,6 @@ body {
   font-size: 14px;
 }
 @media (max-width: 1100px) {
-  .sidebar {
-    width: 218px;
-  }
-  .main {
-    margin-left: 218px;
-  }
   .content {
     padding: 32px 28px 48px;
   }
@@ -405,6 +374,66 @@ body {
   justify-content: flex-end;
   gap: 10px;
 }
+
+.dialog-action-panel {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  max-inline-size: min(100%, calc(100dvw - 40px));
+  max-block-size: calc(100dvh - 40px);
+  padding: 0;
+}
+
+.dialog-action-layout {
+  /* 以面板宽度 430px 为基准，让边距、间距和按钮尺寸一起缩放。 */
+  --dialog-action-unit: clamp(0.9px, calc(100cqi / 430), 1.15px);
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+  padding: calc(28 * var(--dialog-action-unit));
+}
+
+.dialog-action-body {
+  min-block-size: 0;
+  overflow: auto;
+}
+
+.dialog-action-footer {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: calc(10 * var(--dialog-action-unit));
+  margin-block-start: calc(32 * var(--dialog-action-unit));
+}
+
+.dialog-action-footer > .v-btn {
+  height: calc(36 * var(--dialog-action-unit));
+  min-width: calc(96 * var(--dialog-action-unit));
+  padding-inline: calc(16 * var(--dialog-action-unit));
+  font-size: var(--text-setting);
+  font-size: round(nearest, calc(14 * var(--dialog-action-unit)), 1px);
+}
+
+.dialog-action-footer > .dialog-action-primary.v-btn {
+  background-color: var(--surface-today-button);
+  color: var(--color-today-accent);
+}
+
+.dialog-action-footer > .dialog-action-primary.v-btn:enabled:hover {
+  background-color: var(--surface-action-hover);
+}
+
+.dialog-action-footer > .dialog-action-primary.v-btn:enabled:hover:not(:active):not(:focus-visible) > .v-btn__overlay {
+  opacity: 0;
+}
+
+.dialog-action-footer > .dialog-action-secondary.v-btn {
+  border-color: var(--outline-today);
+  background-color: var(--surface-app);
+  color: var(--ink);
+}
+
 .delete-confirm-button {
   height: 40px;
   padding: 0 18px;
@@ -441,14 +470,6 @@ body {
   font-size: 14px;
   color: #656d7a;
   margin: 12px 0 16px;
-}
-
-.brand-logo {
-  width: 34px;
-  height: 34px;
-  object-fit: contain;
-  border-radius: 8px;
-  flex: none;
 }
 
 /* Align project names, counts, and actions across both columns. */
@@ -511,11 +532,8 @@ body.rest-orb-dragging * {
   outline: 2px solid #6b63db;
   outline-offset: -3px;
 }
-.windows-frame .sidebar {
-  top: 38px;
-}
-.windows-frame .main {
-  padding-top: 38px;
+.shell.windows-frame {
+  --workspace-titlebar-height: 38px;
 }
 body {
   user-select: none;
@@ -532,11 +550,8 @@ textarea,
   height: 48px;
   padding: 10px 12px 0;
 }
-.windows-maximised .sidebar {
-  top: 48px;
-}
-.windows-maximised .main {
-  padding-top: 48px;
+.shell.windows-maximised {
+  --workspace-titlebar-height: 48px;
 }
 .windows-titlebar-drag {
   min-width: 0;
@@ -547,7 +562,6 @@ textarea,
 .windows-titlebar-actions button {
   flex: 0 0 46px;
 }
-.sidebar,
 .windows-titlebar,
 .panel,
 .modal,
@@ -613,53 +627,6 @@ textarea,
   font-size: 12px;
 }
 
-/* Vuetify navigation and the two redesigned section pages. */
-.app-sidebar {
-  --section-surface: var(--surface-card);
-  --section-outline: var(--outline-card);
-  --section-muted: var(--muted);
-  --section-primary: var(--purple);
-}
-.app-primary-nav.v-list {
-  padding: 0;
-  background: transparent;
-  color: var(--ink);
-}
-.app-primary-nav .v-list-item {
-  min-height: 45px;
-  margin: 3px 0;
-  padding-inline: 12px;
-  font-size: 14px;
-  letter-spacing: 0;
-}
-.app-primary-nav .v-list-item-title {
-  font-size: 14px;
-  font-weight: 550;
-  line-height: 1.35;
-}
-.app-primary-nav .v-list-item__prepend > .v-icon {
-  margin-inline-end: 14px;
-  font-size: 21px;
-  opacity: 1;
-}
-.app-primary-nav .v-list-item--active {
-  background: var(--surface-hidden);
-  color: var(--section-primary);
-  font-weight: 650;
-}
-.app-primary-nav .v-list-item--active .v-list-item-title {
-  font-weight: 650;
-}
-.app-primary-nav .v-list-item:hover:not(.v-list-item--active) {
-  background: var(--surface-compare);
-}
-.app-sidebar .sidebar-bottom .v-divider {
-  border-color: var(--section-outline);
-}
-.app-sidebar .v-list-item:focus-visible {
-  outline: 2px solid var(--section-primary);
-  outline-offset: 2px;
-}
 /* 切回窗口时保留选择和焦点位置，只抑制指针操作后误触发的轮廓。 */
 html[data-pointer-focus] :is(.v-btn, .v-list-item):focus-visible {
   outline: none;
@@ -709,28 +676,6 @@ html[data-pointer-focus] :is(.v-btn, .v-list-item):focus-visible::after {
   color: var(--review-primary) !important;
 }
 
-/* Resizable primary sidebar, sampled from the pale blue reference. */
-.shell > .app-sidebar {
-  width: var(--sidebar-width);
-  border-right: 1px solid #e3e9f7;
-  transition: none;
-}
-.app-sidebar .app-primary-nav.v-list {
-  overflow: visible;
-}
-.app-sidebar .app-primary-nav .v-list-item {
-  color: #354159;
-}
-.app-sidebar .app-primary-nav .v-list-item--active {
-  background: #e1e9ff;
-  color: #2863f4;
-}
-.app-sidebar .app-primary-nav .v-list-item--active .v-icon {
-  color: #2863f4;
-}
-.app-sidebar .app-primary-nav .v-list-item:hover:not(.v-list-item--active) {
-  background: #ebf0fc;
-}
 .nav-resize-handle {
   position: absolute;
   z-index: 5;
@@ -760,9 +705,6 @@ body.sidebar-resizing .sidebar-resize-handle::after {
   outline: 2px solid var(--nav-resize-handle-focus);
   outline-offset: -3px;
 }
-.sidebar-resize-handle {
-  inset-inline-end: -5px;
-}
 body.sidebar-resizing,
 body.sidebar-resizing *,
 body.section-nav-resizing,
@@ -771,72 +713,6 @@ body.section-nav-resizing * {
   user-select: none !important;
   -webkit-user-select: none !important;
 }
-.sidebar-compact .app-sidebar {
-  padding-left: 18px;
-  padding-right: 18px;
-}
-.sidebar-compact .app-sidebar .app-primary-nav .v-list-item__content,
-.sidebar-compact .app-sidebar .app-primary-nav .v-list-item__spacer {
-  display: none;
-}
-
-/* Shared window framing and the reference settings layout. Existing theme colors stay in use. */
-.shell > .app-sidebar {
-  top: 8px;
-  bottom: 8px;
-  left: 8px;
-  height: auto;
-  border-radius: 14px;
-}
-.shell > .main {
-  margin-left: calc(var(--sidebar-width) + 24px);
-  margin-right: 8px;
-}
-.windows-frame .app-sidebar {
-  top: 46px;
-}
-.windows-maximised .app-sidebar {
-  top: 56px;
-}
-.app-sidebar .brand {
-  align-items: center;
-}
-.app-sidebar .brand-logo {
-  width: 44px;
-  height: 44px;
-}
-.app-sidebar .app-primary-nav .v-list-item {
-  position: relative;
-  margin: 5px 0;
-  padding-inline: 13px;
-}
-.app-sidebar .sidebar-bottom .v-divider {
-  margin-bottom: 14px;
-}
-.sidebar-compact .app-sidebar .app-primary-nav .v-list-item {
-  padding-inline: 0;
-}
-
-/* Settings uses the review backdrop; its three panels meet at their boundaries. */
-
-/* Reference image: blue window canvas, illustrated heading, and fine settings separators. */
-.shell > .main.settings-main {
-  margin-left: calc(var(--sidebar-width) + 8px);
-}
-
-/* User-specified application canvas and settings surfaces. */
-.shell > .app-sidebar {
-  background: rgb(247 249 254);
-  border-bottom-right-radius: 0;
-}
-
-/* Fine alignment and layering of the settings workspace. */
-.app-sidebar .app-primary-nav .v-list-item--active::before {
-  display: none;
-}
-
-/* Keep the 8px frame visible above and below both aligned panels. */
-
 /* One source for the full-window backdrop and typeface. */
 :root {
   --purple: #2932e1;
@@ -863,7 +739,7 @@ body.section-nav-resizing * {
   font-family: var(--font-family) !important;
 }
 :root:has(.windows-frame) {
-  --font-family: "Segoe UI Variable", "Microsoft YaHei", sans-serif;
+  --font-family: "Microsoft YaHei", sans-serif;
 }
 body,
 .shell,
@@ -882,12 +758,9 @@ textarea,
 }
 
 /* Only the cards cast shadows; the blank frame remains continuous. */
-.shell > .main.settings-main {
+.shell > .main.settings-main,
+.shell > .main.review-main {
   box-shadow: none;
-}
-.shell > .app-sidebar {
-  box-shadow: 0 2px 8px color-mix(in srgb, var(--ink) 7%, transparent);
-  border-bottom: 1px solid var(--outline-card);
 }
 
 .subject-tooltip.v-overlay__content {
@@ -899,21 +772,175 @@ textarea,
 }
 
 /* Shared canvas for the four study pages. */
-:root:has(
-  .subjects-main,
-  .plans-main,
-  .stats-main,
-  .activity-main,
-  .goals-page
-) {
-  --app-canvas: var(--canvas-study);
+:root:has(.activity-main, .subjects-main, .plans-main, .stats-main, .review-main, .settings-main) {
+  --app-canvas: var(--surface-app);
 }
+
+/* 活动提醒、学习统计、学情追踪与设置页不显示页面级滚动条，滚动留在各自的列表内部。 */
+:root:has(.activity-main, .stats-main, .review-main, .settings-main),
+:root:has(.activity-main, .stats-main, .review-main, .settings-main) body {
+  scrollbar-width: none;
+}
+:root:has(.activity-main, .stats-main, .review-main, .settings-main)::-webkit-scrollbar,
+:root:has(.activity-main, .stats-main, .review-main, .settings-main) body::-webkit-scrollbar {
+  display: none;
+}
+.plans-main .content,
+.subjects-main .content {
+  height: calc(100dvh - var(--workspace-titlebar-height));
+  padding-block-start: var(--space-3);
+}
+
+/* 学习项目底部与今日计划对齐（距视口 16px），学习计划保持原样。 */
+.subjects-main .content {
+  padding-block-end: var(--space-4);
+}
+.stats-main .content {
+  padding-block: var(--space-3) var(--space-4);
+  scrollbar-width: none;
+}
+
+.stats-main .content::-webkit-scrollbar {
+  display: none;
+}
+
 .subjects-main .content,
 .plans-main .content,
 .stats-main .content {
   max-width: none;
   padding-left: 3px;
   padding-right: 18px;
+}
+
+/* 日期选择器选中项用蓝色底时，文字统一为白色，避免蓝底深字。 */
+.v-date-picker-months__content > .v-btn--active,
+.v-date-picker-years__content > .v-btn--active,
+.v-date-picker-month__day--selected .v-btn {
+  color: #fff !important;
+}
+
+/* 四个设置页共用的卡片、行、框外标题与按钮规范。 */
+.settings-card {
+  min-inline-size: 0;
+  border: 1px solid var(--outline-today);
+  border-radius: var(--shape-medium);
+  background: var(--surface-app);
+  box-shadow: var(--elevation-today-card);
+}
+
+.settings-outside-title {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-2) var(--space-2);
+  color: var(--ink);
+  font-size: var(--text-title);
+  font-weight: var(--weight-strong);
+}
+
+.settings-outside-title small {
+  color: var(--color-today-muted);
+  font-size: var(--text-body);
+  font-weight: 400;
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  min-block-size: 64px;
+  padding: var(--space-3) var(--space-5);
+}
+
+/* 细线只分隔相邻条目，末行不带线。 */
+.settings-row + .settings-row {
+  border-block-start: 1px solid var(--outline-today);
+}
+
+.settings-row-copy {
+  display: grid;
+  gap: 2px;
+  min-inline-size: 0;
+}
+
+.settings-row-copy strong {
+  color: var(--ink);
+  font-size: var(--text-setting);
+  font-weight: var(--weight-medium);
+}
+
+.settings-row-copy small {
+  color: var(--color-today-muted);
+  font-size: var(--text-small);
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+.settings-row-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.settings-primary.v-btn,
+.settings-ghost.v-btn {
+  min-inline-size: 88px;
+  block-size: var(--size-list-action);
+  padding-inline: var(--space-4);
+  border-radius: var(--shape-small);
+  font-size: var(--text-setting);
+  font-weight: var(--weight-medium);
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.settings-primary.v-btn {
+  background: var(--surface-today-button);
+  color: var(--color-today-accent);
+}
+
+.settings-primary.v-btn:enabled:hover {
+  background: var(--surface-action-hover);
+}
+
+.settings-ghost.v-btn {
+  border-color: var(--outline-today);
+  background: var(--surface-app);
+  color: var(--ink);
+}
+
+.settings-ghost.v-btn:enabled:hover {
+  background: var(--surface-action-hover);
+}
+
+.settings-primary.v-btn:enabled:hover .v-btn__overlay,
+.settings-ghost.v-btn:enabled:hover .v-btn__overlay {
+  opacity: 0;
+}
+
+.settings-primary.v-btn:disabled {
+  background: var(--surface-learning-action-neutral);
+  color: var(--color-today-muted);
+  opacity: 1;
+}
+
+.settings-readonly-value {
+  flex: none;
+  color: var(--color-today-muted);
+  font-size: var(--text-setting);
+  white-space: nowrap;
+}
+
+.settings-mono {
+  font-family: "Cascadia Mono", "Consolas", "SFMono-Regular", "Menlo", monospace;
+}
+
+/* 设置页的键盘焦点沿用深蓝，而不是旧 section 主题的紫色。 */
+.settings-app.v-application .v-btn:focus-visible {
+  outline-color: var(--color-today-accent);
 }
 
 /* Activity surfaces and the shared plan/activity time selectors. */
@@ -937,71 +964,6 @@ textarea,
 }
 .plan-time-select select[hidden] {
   display: none !important;
-}
-
-/* Use right-side space first, then narrow gaps and text; center icons only at minimum width. */
-.shell > .app-sidebar {
-  padding-inline: calc(8px + 9px * var(--sidebar-progress)) !important;
-}
-.app-sidebar .brand,
-.sidebar-compact .app-sidebar .brand {
-  justify-content: flex-start;
-  gap: clamp(0px, calc((var(--sidebar-width) - 130px) * 0.3), 12px);
-  padding: 23px 0 32px;
-  padding-left: calc(6px + 1px * var(--sidebar-progress));
-  overflow: hidden;
-}
-.app-sidebar .brand > div,
-.sidebar-compact .app-sidebar .brand > div {
-  display: block !important;
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: clamp(0px, calc((var(--sidebar-width) - 72px) * 1.1), 150px);
-  overflow: hidden;
-  transition: max-width 0.12s ease;
-}
-.app-sidebar .brand b {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: clip;
-}
-.app-sidebar .app-primary-nav .v-list-item,
-.sidebar-compact .app-sidebar .app-primary-nav .v-list-item {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: clamp(0px, calc((var(--sidebar-width) - 130px) * 0.35), 14px);
-  min-height: 52px;
-  padding-left: calc(17.5px - 4.5px * var(--sidebar-progress)) !important;
-  padding-right: 8px !important;
-}
-.app-sidebar .app-primary-nav .v-list-item__prepend,
-.sidebar-compact .app-sidebar .app-primary-nav .v-list-item__prepend {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  min-width: 0;
-}
-.app-sidebar .app-primary-nav .v-list-item__prepend > .v-icon,
-.sidebar-compact .app-sidebar .app-primary-nav .v-list-item__prepend > .v-icon {
-  margin-inline-end: 0;
-}
-.app-sidebar .app-primary-nav .v-list-item__spacer {
-  display: none !important;
-}
-.app-sidebar .app-primary-nav .v-list-item__content,
-.sidebar-compact .app-sidebar .app-primary-nav .v-list-item__content {
-  display: block !important;
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: clamp(0px, calc((var(--sidebar-width) - 72px) * 1.1), 150px);
-  overflow: hidden;
-  transition: max-width 0.12s ease;
-}
-.app-sidebar .app-primary-nav .v-list-item-title {
-  white-space: nowrap;
-  text-overflow: clip;
 }
 
 /* Plan and project form descriptions. */
@@ -1051,10 +1013,6 @@ textarea,
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
-.subject-color-caption {
-  font-size: 12px;
-  color: var(--muted);
-}
 .subject-color-menu {
   padding: 12px;
   background: var(--surface-card);
@@ -1073,23 +1031,6 @@ textarea,
   height: 24px;
   border: 1px solid #0001;
 }
-.subject-sort-setting {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  border: 1px solid var(--outline-card);
-  border-radius: 11px;
-  background: var(--surface-hidden);
-}
-.subject-sort-setting > div {
-  display: grid;
-  gap: 4px;
-}
-.subject-sort-setting strong {
-  color: var(--ink);
-}
-
 /* Refined spacing and control sizing for the project dialog. */
 .form-name-input.v-input .v-field {
   border-radius: 10px;
@@ -1101,10 +1042,6 @@ textarea,
 }
 .form-name-input.v-input .v-label {
   font-size: 13px;
-}
-.subject-sort-setting .v-switch {
-  flex: none;
-  margin-inline-end: 0;
 }
 
 /* Final alignment and compact label treatment in the project editor. */
@@ -1118,6 +1055,11 @@ textarea,
 .subject-form-actions .v-btn {
   flex: 0 0 auto;
 }
+.subject-form-actions > .study-form-secondary.v-btn {
+  border-color: var(--outline-today);
+  background: var(--surface-app);
+  color: var(--ink);
+}
 .form-name-input.v-input .v-field-label {
   display: none !important;
 }
@@ -1126,21 +1068,7 @@ textarea,
   padding-bottom: 10px !important;
   min-height: 48px;
 }
-.subject-sort-setting .v-switch {
-  height: 38px;
-  min-height: 38px;
-}
-.subject-sort-setting .v-selection-control {
-  min-height: 38px;
-}
 
-/* Align the sort row with the name field and anchor actions to the right edge. */
-.subject-sort-setting {
-  box-sizing: border-box;
-}
-.subject-sort-setting .v-switch {
-  margin: 0;
-}
 .subject-form-actions {
   display: flex !important;
   width: 100%;
@@ -1151,27 +1079,13 @@ textarea,
   padding: 10px 24px 20px;
 }
 
-.subject-sort-setting {
-  height: 60px;
-  min-height: 60px;
-  max-height: 60px;
-  padding: 8px 12px;
-}
-.subject-sort-setting strong {
-  font-size: 13px;
-}
-.subject-sort-setting small {
-  color: var(--muted);
-  font-size: 11px;
-  line-height: normal;
-}
 
 /* Keep plan form controls visually consistent with the project dialog. */
 
 .plan-dialog-card {
   display: flex;
   flex-direction: column;
-  background: var(--surface-card);
+  background: var(--surface-app);
   color: var(--ink);
   max-height: calc(100vh - 40px);
 }
@@ -1194,6 +1108,73 @@ textarea,
   border-radius: 10px;
   background: var(--surface-card);
 }
+/* 学习项目和计划表单共用输入框、按钮和开关状态。 */
+.study-form .v-field {
+  border-radius: var(--shape-small);
+  background: var(--surface-app);
+  color: var(--ink);
+}
+
+.study-form-color-hint {
+  color: var(--color-today-muted);
+  font-size: var(--text-small);
+  font-weight: 400;
+}
+
+.study-form .v-field__outline {
+  --v-field-border-opacity: 1;
+  color: var(--outline-today);
+}
+
+.study-form .v-field--focused:not(.v-field--error) .v-field__outline {
+  color: var(--color-today-accent);
+}
+
+.study-form .v-field--error .v-field__outline {
+  color: var(--color-finish-confirm);
+}
+
+.study-form .study-form-primary.v-btn {
+  background: var(--surface-today-button) !important;
+  color: var(--color-today-accent) !important;
+}
+
+.study-form .study-form-primary.v-btn:enabled:hover {
+  background: var(--surface-action-hover) !important;
+}
+
+.study-form .study-form-primary.v-btn:disabled {
+  color: var(--color-today-muted) !important;
+}
+
+.study-form .study-form-primary.v-btn:enabled:hover:not(:active):not(:focus-visible) .v-btn__overlay {
+  opacity: 0;
+}
+
+.study-form-switch.v-switch {
+  flex: none;
+  --v-input-control-height: 32px;
+}
+
+.study-form-switch .v-switch__track {
+  height: 22px;
+  min-width: 40px;
+}
+
+.study-form-switch .v-switch__thumb {
+  height: 15px;
+  width: 15px;
+}
+
+.study-form-switch .v-selection-control--dirty .v-switch__track {
+  background: var(--color-today-progress);
+  opacity: 1;
+}
+
+.study-form-switch .v-selection-control--dirty .v-switch__thumb {
+  background: var(--surface-app);
+}
+
 .plan-dialog-field {
   display: grid;
   gap: 8px;
@@ -1362,9 +1343,9 @@ body:has(.windows-frame)::-webkit-scrollbar-thumb:hover {
   min-width: 0;
 }
 .section-setting-copy strong {
-  font-size: 14px;
+  font-size: var(--text-setting);
   line-height: 1.35;
-  font-weight: 650;
+  font-weight: var(--weight-strong);
 }
 .section-setting-copy small {
   color: var(--section-muted);
@@ -1486,7 +1467,7 @@ body:has(.windows-frame)::-webkit-scrollbar-thumb:hover {
   z-index: 1;
 }
 .settings-app .section-setting-copy small {
-  font-size: 14px;
+  font-size: var(--text-setting);
 }
 .settings-app .section-page-header {
   overflow: hidden;
@@ -1584,63 +1565,21 @@ body:has(.windows-frame)::-webkit-scrollbar-thumb:hover {
   --app-canvas: var(--surface-app);
 }
 
-.today-shell {
-  --today-nav-width: clamp(180px, var(--sidebar-width), min(22vw, 250px));
-  --today-titlebar-height: 0px;
+.today-shell .agenda-tab-title {
+  font-size: var(--text-setting);
+  line-height: 1.35;
 }
 
-.today-shell.windows-frame {
-  --today-titlebar-height: 38px;
-}
-
-.today-shell.windows-maximised {
-  --today-titlebar-height: 48px;
-}
-
-.today-shell > .app-sidebar {
-  top: calc(var(--today-titlebar-height) + var(--space-3));
-  bottom: var(--space-3);
-  left: var(--space-3);
-  width: var(--today-nav-width);
-  padding-inline: var(--space-3) !important;
-  background: var(--surface-app);
-  border: 0;
-  border-radius: var(--shape-medium);
-  box-shadow: var(--elevation-today-nav);
-}
-
-.today-shell .app-sidebar .brand > div,
-.today-shell .app-sidebar .app-primary-nav .v-list-item__content {
-  max-width: none;
-}
-
-.today-shell .app-sidebar .app-primary-nav .v-list-item {
-  gap: var(--space-3);
-  color: var(--ink);
-}
-
-.today-shell .app-sidebar .app-primary-nav .v-list-item--active {
-  background: var(--surface-today-selected);
-  color: var(--color-today-action);
-}
-
-.today-shell .app-sidebar .app-primary-nav .v-list-item--active .v-icon {
-  color: inherit;
-}
-
-.today-shell .app-sidebar .v-list-item--active .v-list-item__overlay {
-  opacity: 0;
-}
-
-.today-shell .app-sidebar .v-list-item--active:is(:hover, :focus-visible) .v-list-item__overlay {
-  opacity: var(--v-hover-opacity);
+.today-shell .agenda-tab-title,
+.today-shell .record-title b {
+  font-weight: bold;
 }
 
 .today-shell > .today-main {
   height: 100vh;
   min-height: 0;
-  margin-inline: calc(var(--today-nav-width) + var(--space-3) + var(--space-4)) 0;
-  border-top: var(--today-titlebar-height) solid transparent;
+  margin-inline-end: 0;
+  border-top: var(--workspace-titlebar-height) solid transparent;
   padding-top: 0;
   overflow: clip;
 }

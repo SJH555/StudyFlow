@@ -7,20 +7,23 @@ import { usePlansForm } from "./usePlans";
 
 const { deletePlanTarget, deletePlanDay, savingPlan } = usePlanDraft();
 const { cancelDeletePlan, confirmDeletePlan } = usePlansForm();
-const notice = computed(() => {
+const range = computed(() => {
   const plan = deletePlanTarget.value;
   if (!plan) return "";
-  return `${plan.startTime}–${planEnd(plan)} · ${formatDateChinese(deletePlanDay.value)}起停止排程。`;
+  return `${plan.startTime}–${planEnd(plan)}`;
 });
 </script>
 
 <template>
   <DeleteConfirmDialog
+    class="plan-delete-confirm"
     :open="!!deletePlanTarget"
-    :title="`删除「${deletePlanTarget?.subject ?? ''}」的计划？`"
-    :notice="notice"
+    title="删除计划"
     :busy="savingPlan"
     @cancel="cancelDeletePlan"
     @confirm="confirmDeletePlan"
-  />
+  >
+    <p><strong>{{ deletePlanTarget?.subject }}</strong> {{ range }} 将会被删除。</p>
+    <p>{{ formatDateChinese(deletePlanDay) }}起停止排程。</p>
+  </DeleteConfirmDialog>
 </template>

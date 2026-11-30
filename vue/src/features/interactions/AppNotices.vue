@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { onUnmounted, watch } from "vue";
 import { storeToRefs } from "pinia";
 import { useAppStore } from "../../stores/app";
 import { useWindowFrame } from "../window/useWindowFrame";
@@ -14,61 +14,66 @@ const icons = {
   error: "mdi-alert-circle-outline",
 } as const;
 
-const dismiss = computed(() => {
-  const id = noticeId.value;
-  return (visible: boolean) => {
-    if (!visible) appStore.clearTopNotice(id);
-  };
+let dismissTimer: ReturnType<typeof setTimeout> | undefined;
+watch(noticeId, (id) => {
+  clearTimeout(dismissTimer);
+  if (topNotice.value) {
+    dismissTimer = setTimeout(() => appStore.clearTopNotice(id), noticeTone.value === "error" ? 5000 : 4500);
+  }
 });
+onUnmounted(() => clearTimeout(dismissTimer));
 </script>
 
 <template>
-  <VSnackbar
+  <Teleport to="body">
+  <div
+    v-if="topNotice"
     :key="noticeId"
-    :model-value="!!topNotice"
     :class="[
       'app-top-snackbar',
       windowsTitlebar && !focusMode ? 'windows-top-snackbar' : '',
       windowsMaximised ? 'windows-top-snackbar-maximised' : '',
     ]"
-    location="top"
-    transition="slide-y-transition"
-    :timeout="noticeTone === 'error' ? 5000 : 4500"
-    @update:model-value="dismiss"
+    role="status"
+    aria-live="polite"
   >
-    <VIcon :icon="icons[noticeTone]" size="small" class="app-top-snackbar-icon" aria-hidden="true" />
-    <span>{{ topNotice }}</span>
-  </VSnackbar>
+    <div class="app-top-snackbar-wrapper">
+      <VIcon :icon="icons[noticeTone]" size="small" class="app-top-snackbar-icon" aria-hidden="true" />
+      <span>{{ topNotice }}</span>
+    </div>
+  </div>
+  </Teleport>
 </template>
 
 <style scoped>
-:global(.app-top-snackbar .v-snackbar__wrapper) {
-  min-width: 0;
-  max-width: min(420px, calc(100vw - var(--space-4) * 2));
-  background: var(--surface-app);
-  color: var(--ink);
-  border: 1px solid var(--outline-notice);
-  border-radius: var(--shape-medium);
-  box-shadow: var(--elevation-notice);
+.app-top-snackbar {
+  position: fixed;
+  z-index: 9999;
+  inset-block-start: 8px;
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
 }
 
-:global(.app-top-snackbar .v-snackbar__content) {
+.app-top-snackbar-wrapper {
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  min-width: 0;
+  max-width: min(420px, calc(100vw - var(--space-4) * 2));
   padding: var(--space-3) var(--space-4);
+  background: var(--surface-action-hover);
+  color: var(--ink);
+  border: 1px solid var(--outline-today);
+  border-radius: var(--shape-medium);
+  box-shadow: var(--elevation-notice);
   font-weight: var(--weight-medium);
   overflow-wrap: anywhere;
 }
 
-:global(.app-top-snackbar-icon) {
+.app-top-snackbar-icon {
   flex: none;
-  color: color-mix(in srgb, var(--ink) 80%, var(--surface-app));
+  color: var(--color-today-accent);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  :global(.app-top-snackbar .v-snackbar__wrapper) {
-    transition: none;
-  }
-}
 </style>

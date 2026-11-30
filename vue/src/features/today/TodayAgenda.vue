@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, ref } from "vue";
+import { computed, nextTick, ref } from "vue";
 import { VTab, VTabs } from "vuetify/components";
 import { storeToRefs } from "pinia";
 import type { Session } from "../../api";
@@ -10,23 +10,35 @@ import TimelineRow from "../../shared/TimelineRow.vue";
 import {
   fmt,
   planEnd,
-  plannedStudyMinutes,
-  previewPlanNote,
   time,
 } from "../../shared/format";
-import { usePlanDraft } from "../plans/usePlanDraft";
 import SessionSourceBadge from "../sessions/SessionSourceBadge.vue";
+import PlanListCopy from "../../shared/PlanListCopy.vue";
+import { planCardAttrs } from "../../shared/planCardAttrs";
 import TodayScheduleDialog from "./TodayScheduleDialog.vue";
+import type { TodayLearningState } from "./useTodayView";
 
-defineProps<{ visibleSessions: Session[] }>();
+const props = defineProps<{
+  visibleSessions: Session[];
+  currentLearning: {
+    planId: number | null | undefined;
+    state: TodayLearningState;
+  };
+}>();
+const emit = defineEmits<{
+  openPlan: [id: number, opener: HTMLElement];
+}>();
 
+const learningLabels: Record<Exclude<TodayLearningState, "ready">, string> = {
+  running: "进行中",
+  paused: "已暂停",
+};
 const selectedTab = ref<"schedule" | "records">("schedule");
-const { openPlanNoteId, togglePlanNote } = usePlanDraft();
 const plansStore = usePlansStore();
-const { todayPlans, currentPlan } = storeToRefs(plansStore);
+const { todayPlans, nextTodayPlan } = storeToRefs(plansStore);
 const { hasPlanEnded } = plansStore;
 const sessionsStore = useSessionsStore();
-const { deleteSessionTarget, startingPlanId, todayPaused, active } =
+const { deleteSessionTarget, startingPlanId, todayPaused } =
   storeToRefs(sessionsStore);
 const { sessionSeconds, openManual, start } = sessionsStore;
 const appStore = useAppStore();
@@ -35,17 +47,46 @@ const todayPlanListEl = ref<HTMLElement | null>(null);
 const recordsListEl = ref<HTMLElement | null>(null);
 const showTodaySchedule = ref(false);
 
+const scheduleRows = computed(() =>
+  todayPlans.value.map((plan) => ({
+    plan,
+    current: props.currentLearning.planId === plan.id,
+    ended: hasPlanEnded(plan),
+    starting: startingPlanId.value === plan.id,
+  })),
+);
+
+function openPlan(id: number, opener: HTMLElement) {
+  emit("openPlan", id, opener);
+}
+
+const recordRows = computed(() =>
+  props.visibleSessions.map((session) => {
+    const startedAt = Date.parse(session.startAt);
+    const plannedEnd = session.plannedEndAt ? Date.parse(session.plannedEndAt) : Infinity;
+    const end = session.endAt
+      ? Date.parse(session.endAt)
+      : Math.min(appStore.now, plannedEnd);
+    const studySeconds = sessionSeconds(session, end);
+    const elapsedSeconds = Math.floor((end - startedAt) / 1000);
+    // 按本条记录的时间跨度计算，避免混入同一计划的休息额度累计。
+    const pauseSeconds = session.source === "timer"
+      ? Math.max(0, elapsedSeconds - studySeconds)
+      : 0;
+    return { session, studySeconds, pauseSeconds };
+  }),
+);
+
+function recordDuration(seconds: number) {
+  return seconds < 60 ? `${seconds} 秒` : fmt(seconds);
+}
+
 // 时段空档定位到下一段计划，让列表中暂时不可见的计划也能找到。
 async function locateCurrentPlan() {
   const current = todayPlans.value.find(
-    (plan) => plan.id === currentPlan.value?.id,
+    (plan) => plan.id === props.currentLearning.planId,
   );
-  const now = new Date(appStore.now);
-  const currentClock = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
-  const next = todayPlans.value.find(
-    (plan) => plan.startTime > currentClock,
-  );
-  const target = current || next;
+  const target = current ?? nextTodayPlan.value;
   if (!target) {
     appStore.notifyTop("今天没有待进行的计划时段");
     return;
@@ -82,24 +123,34 @@ function focusSelectedList() {
           id="today-schedule-tab"
           value="schedule"
           aria-controls="today-schedule-panel"
-        >今日安排 <span class="tab-count">{{ todayPlans.length }}</span></VTab>
+          :ripple="false"
+        >
+          <span class="agenda-tab-title">今日安排</span>
+          <span class="tab-count">{{ todayPlans.length }}</span>
+        </VTab>
         <VTab
           id="today-records-tab"
           value="records"
           aria-controls="today-records-panel"
-        >学习记录 <span class="tab-count">{{ visibleSessions.length }}</span></VTab>
+          :ripple="false"
+        >
+          <span class="agenda-tab-title">学习记录</span>
+          <span class="tab-count">{{ visibleSessions.length }}</span>
+        </VTab>
       </VTabs>
       <div v-if="selectedTab === 'schedule'" class="agenda-actions">
         <VBtn
-          class="today-link"
+          class="today-link today-accent-link"
           variant="text"
+          :ripple="false"
           size="small"
           prepend-icon="mdi-crosshairs-gps"
           @click="locateCurrentPlan"
         >定位当前</VBtn>
         <VBtn
-          class="today-link"
+          class="today-link today-accent-link"
           variant="text"
+          :ripple="false"
           size="small"
           prepend-icon="mdi-format-list-bulleted"
           @click="showTodaySchedule = true"
@@ -107,11 +158,12 @@ function focusSelectedList() {
       </div>
       <VBtn
         v-else
-        class="today-link"
+        class="today-link today-accent-link"
         variant="text"
+        :ripple="false"
         size="small"
         prepend-icon="mdi-plus"
-        @click="openManual"
+        @click="openManual()"
       >补充记录</VBtn>
     </header>
 
@@ -125,61 +177,35 @@ function focusSelectedList() {
       aria-labelledby="today-schedule-tab"
     >
       <TimelineRow
-        v-for="p in todayPlans"
+        v-for="{ plan: p, current, ended, starting } in scheduleRows"
         :key="p.id"
         :color="p.color"
         :data-plan-id="p.id"
         class="agenda-row"
-        :class="{ 'current-plan-row': currentPlan?.id === p.id }"
+        :card-attrs="planCardAttrs(p, openPlan)"
+        :class="{ 'current-plan-row': current }"
       >
         <template #time>
           <b>{{ p.startTime }} –</b><span>{{ planEnd(p) }}</span>
         </template>
-        <div class="agenda-item-title">
-          <b>{{ p.subject }}</b>
-          <VBtn
-            v-if="p.note"
-            class="agenda-note"
-            variant="outlined"
-            size="x-small"
-            :aria-expanded="openPlanNoteId === p.id"
-            @click.stop="togglePlanNote(p.id)"
-          >
-            备注 · {{ previewPlanNote(p.note, 24) }}
-            <VTooltip
-              activator="parent"
-              :model-value="openPlanNoteId === p.id"
-              :open-on-hover="false"
-              :open-on-focus="false"
-              :open-on-click="false"
-              location="top"
-              content-class="subject-tooltip today-note-tooltip"
-            ><p>{{ p.note }}</p></VTooltip>
-          </VBtn>
-        </div>
-        <small class="agenda-meta">
-          <span>时段 {{ p.duration }} 分钟</span>
-          <span>学习 {{ plannedStudyMinutes(p) }} 分钟</span>
-          <span v-if="p.breakMinutes">休息 {{ p.breakMinutes }} 分钟</span>
-        </small>
+        <PlanListCopy :plan="p" />
         <template #trailing>
-          <div class="plan-trailing">
-            <VChip
-              v-if="currentPlan?.id === p.id || active?.planId === p.id"
-              class="plan-status"
-              size="small"
-              variant="flat"
-            >{{ todayPaused || (active?.planId === p.id && active.pausedAt) ? "已暂停" : "进行中" }}</VChip>
-            <span v-if="hasPlanEnded(p) && active?.planId !== p.id" class="plan-ended">已结束</span>
+          <div class="agenda-row-trailing">
+            <span
+              v-if="current && currentLearning.state !== 'ready'"
+              class="agenda-row-status"
+              :class="{ 'running-label': currentLearning.state === 'running' }"
+            >{{ learningLabels[currentLearning.state] }}</span>
+            <small v-else-if="ended" class="agenda-row-ended">已结束</small>
             <VBtn
-              v-else-if="active?.planId !== p.id"
+              v-else
               class="plan-action"
-              variant="outlined"
+              variant="flat"
               size="small"
-              :disabled="todayPaused || startingPlanId === p.id"
-              :title="todayPaused ? '今日计划已暂停' : undefined"
-              @click="start(p)"
-            >{{ startingPlanId === p.id ? "正在开始…" : "开始学习" }}</VBtn>
+              :disabled="todayPaused || starting"
+              @click.stop="start(p)"
+              @dblclick.stop
+            >{{ starting ? "正在开始…" : "开始学习" }}</VBtn>
           </div>
         </template>
       </TimelineRow>
@@ -195,27 +221,41 @@ function focusSelectedList() {
       role="tabpanel"
       aria-labelledby="today-records-tab"
     >
-      <div v-for="s in visibleSessions" :key="s.id" class="record-row">
-        <VIcon icon="mdi-clock-outline" size="20" :color="s.color" aria-hidden="true" />
-        <div class="record-name">
-          <div class="record-title">
-            <b>{{ s.subject }}</b>
-            <SessionSourceBadge :source="s.source" />
-          </div>
-          <small>{{ time(s.startAt) }} – {{ s.endAt ? time(s.endAt) : "进行中" }}</small>
+      <TimelineRow
+        v-for="{ session, studySeconds, pauseSeconds } in recordRows"
+        :key="session.id"
+        :color="session.source === 'timer' && session.planColor ? session.planColor : session.color"
+        class="agenda-row"
+      >
+        <template #time>
+          <b>{{ time(session.startAt) }}</b>
+        </template>
+        <div class="record-title">
+          <b>{{ session.subject }}</b>
+          <SessionSourceBadge :source="session.source" />
         </div>
-        <strong>{{ fmt(sessionSeconds(s)) }}</strong>
-        <VBtn
-          class="record-delete"
-          icon="mdi-trash-can-outline"
-          variant="text"
-          size="small"
-          aria-label="删除学习记录"
-          :style="{ visibility: s.endAt ? 'visible' : 'hidden' }"
-          :disabled="!s.endAt"
-          @click="deleteSessionTarget = s"
-        />
-      </div>
+        <small class="agenda-meta">
+          <span>
+            {{ time(session.startAt) }} –
+            <template v-if="session.endAt">{{ time(session.endAt) }}</template>
+            <strong v-else-if="!session.pausedAt" class="running-label">进行中</strong>
+            <template v-else>已暂停</template>
+          </span>
+          <span>学习 {{ recordDuration(studySeconds) }}</span>
+          <span v-if="pauseSeconds">暂停 {{ recordDuration(pauseSeconds) }}</span>
+        </small>
+        <template #trailing>
+          <VBtn
+            v-if="session.endAt"
+            class="record-delete"
+            icon="mdi-trash-can-outline"
+            variant="text"
+            size="small"
+            aria-label="删除学习记录"
+            @click="deleteSessionTarget = session"
+          />
+        </template>
+      </TimelineRow>
       <p v-if="!visibleSessions.length" class="agenda-empty">暂无学习记录</p>
     </div>
   </section>
@@ -249,11 +289,27 @@ function focusSelectedList() {
   padding-inline: var(--space-2);
   color: var(--color-today-muted);
   font-size: var(--text-body);
-  font-weight: var(--weight-medium);
+  font-weight: 500;
+}
+
+.agenda-header :deep(.v-tab + .v-tab) {
+  margin-inline-start: var(--space-2);
 }
 
 .agenda-header :deep(.v-tab.v-tab--selected) {
-  color: var(--color-today-action);
+  color: var(--color-today-accent);
+  font-weight: 500;
+}
+
+.agenda-header :deep(.v-tab .v-btn__overlay) {
+  opacity: 0;
+}
+
+.agenda-tab-title {
+  text-align: start;
+  text-indent: 0;
+  text-rendering: optimizeLegibility;
+  text-transform: none;
 }
 
 .tab-count {
@@ -274,19 +330,16 @@ function focusSelectedList() {
   outline-offset: -2px;
 }
 
-.schedule-list {
+.schedule-list,
+.records-list {
   padding: var(--space-2) var(--card-inset);
 }
 
-.schedule-list .agenda-row {
+.agenda-scroll .agenda-row {
   height: auto;
   min-height: 0;
   grid-template-columns: max-content var(--space-5) minmax(0, 1fr);
   padding: 0;
-}
-
-.record-row + .record-row {
-  border-top: 1px solid var(--outline-today);
 }
 
 .agenda-row :deep(.plan-time) {
@@ -300,6 +353,7 @@ function focusSelectedList() {
 .agenda-row :deep(.plan-time span) {
   color: var(--color-today-muted);
   font-size: var(--text-small);
+  font-weight: 400;
 }
 
 .agenda-row :deep(.plan-time b) {
@@ -327,30 +381,40 @@ function focusSelectedList() {
 .agenda-row :deep(.plan-card) {
   margin-block: var(--space-2);
   min-height: 0;
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid color-mix(in srgb, var(--timeline-plan-color) 36%, var(--surface-app));
-  border-inline-start: var(--space-1) solid var(--timeline-plan-color);
+  padding: var(--space-2);
+  border: 1px solid var(--outline-today);
   border-radius: var(--shape-small);
   background: var(--surface-app);
+  box-shadow: var(--elevation-item);
   line-height: 1.45;
 }
 
 .agenda-row.current-plan-row :deep(.plan-card) {
-  padding-block: var(--space-3);
-  background: var(--surface-today-selected);
-  border-block-color: var(--color-today-action);
-  border-inline-end-color: var(--color-today-action);
+  background: var(--surface-today-button);
+}
+
+.agenda-row[data-plan-id] :deep(.plan-card) {
+  cursor: pointer;
+}
+
+.agenda-row[data-plan-id] :deep(.plan-card:focus-visible) {
+  outline: 2px solid var(--color-today-accent);
+  outline-offset: -2px;
 }
 
 .agenda-row :deep(.plan-card-main) {
   flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 .agenda-row :deep(.subject-dot) {
-  display: none;
+  width: var(--space-2);
+  height: var(--space-2);
+  margin-inline-start: var(--space-1);
 }
 
-.agenda-item-title,
 .agenda-meta,
 .record-title {
   display: flex;
@@ -360,30 +424,25 @@ function focusSelectedList() {
   overflow-wrap: anywhere;
 }
 
-.agenda-item-title,
-.record-title {
-  font-size: var(--text-body);
+.record-title b {
+  font-size: var(--text-setting);
+  line-height: 1.35;
 }
 
-.agenda-row :deep(.plan-card-copy small) {
+.agenda-row :deep(.plan-card-copy .agenda-meta) {
   display: flex;
-  font-size: var(--text-caption);
+  margin-top: var(--space-2);
+  font-size: var(--text-setting);
+  font-weight: 400;
 }
 
-.agenda-note.v-btn {
-  min-width: 0;
-  max-width: 100%;
-  padding-inline: var(--space-2);
-  border-radius: var(--shape-small);
-  font-size: var(--text-caption);
-  color: var(--color-today-action);
-  border-color: var(--outline-today);
+.agenda-meta span {
+  white-space: nowrap;
 }
 
-.agenda-note :deep(.v-btn__content) {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.agenda-meta span + span::before {
+  content: "·";
+  margin-inline-end: var(--space-2);
 }
 
 .agenda-empty {
@@ -391,27 +450,12 @@ function focusSelectedList() {
   text-align: center;
 }
 
-.record-row {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto var(--size-list-action);
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--card-inset);
-  background: var(--surface-app);
-}
-
-.record-row strong {
-  font-size: var(--text-body);
-  font-variant-numeric: tabular-nums;
-}
-
 .record-delete {
   color: var(--color-today-muted);
 }
 
 .agenda-meta,
-.agenda-empty,
-.record-name small {
+.agenda-empty {
   color: var(--color-today-muted);
   font-size: var(--text-small);
 }
@@ -419,36 +463,68 @@ function focusSelectedList() {
 .agenda-actions {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-3);
 }
 
-.plan-trailing {
-  flex: none;
+.agenda-row-trailing {
+  flex: 0 0 var(--size-list-action-width);
+  display: flex;
+  justify-content: center;
+}
+
+.agenda-row-status,
+.agenda-row-ended {
   display: grid;
-  justify-items: end;
-  gap: var(--space-1);
-}
-
-.plan-status {
-  background: var(--surface-app-soft);
-  color: var(--color-today-action);
-}
-
-.plan-ended {
+  place-items: center;
+  width: 100%;
+  height: calc(var(--space-6) + var(--space-1));
+  border-radius: var(--shape-small);
+  background: color-mix(in srgb, var(--ink) 9%, var(--surface-app));
   color: var(--color-today-muted);
-  font-size: var(--text-caption);
+  font-size: var(--text-small);
+  white-space: nowrap;
+}
+
+.agenda-row-status {
+  background: color-mix(in srgb, var(--ink) 4%, var(--surface-app));
+}
+
+.running-label {
+  font-weight: var(--weight-strong);
 }
 
 .plan-action.v-btn {
-  flex: none;
+  width: 100%;
+  min-width: var(--size-list-action-width);
   height: calc(var(--space-6) + var(--space-1));
-  min-width: 0;
-  padding-inline: var(--space-2);
-  border-color: var(--outline-today);
+  padding-inline: var(--space-1);
   border-radius: var(--shape-small);
-  background: var(--surface-app);
-  color: var(--color-today-action);
+  background: var(--surface-today-button);
+  color: var(--color-today-accent);
   font-size: var(--text-small);
+}
+
+.current-plan-row .plan-action.v-btn:enabled {
+  border: 1px solid var(--outline-today);
+}
+
+.plan-action.v-btn:enabled:hover {
+  background: var(--surface-action-hover);
+}
+
+.plan-action.v-btn:enabled:hover:not(:active):not(:focus-visible) :deep(.v-btn__overlay) {
+  opacity: 0;
+}
+
+.plan-action.v-btn.v-btn--disabled {
+  pointer-events: auto;
+  background: color-mix(in srgb, var(--ink) 9%, var(--surface-app));
+  color: var(--color-today-muted);
+  opacity: 1;
+}
+
+.plan-action.v-btn--disabled :deep(.v-btn__overlay) {
+  opacity: 0;
 }
 
 @media (max-width: 1100px) {

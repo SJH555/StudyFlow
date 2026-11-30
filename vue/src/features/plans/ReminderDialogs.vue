@@ -72,6 +72,22 @@ const nextReminderPlan = computed(() => {
   }
   return null;
 });
+
+const nextReminderTime = computed(() => {
+  const next = nextReminderPlan.value;
+  if (!next) return "";
+  const sameDay = dateKey(next.start) === dateKey(new Date(appStore.now));
+  const time = next.start.toLocaleTimeString("zh-CN", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  if (sameDay) return `${time} 开始`;
+  const day = next.start.toLocaleDateString("zh-CN", {
+    month: "long",
+    day: "numeric",
+  });
+  return `${day} ${time} 开始`;
+});
 </script>
 
 <template>
@@ -88,99 +104,134 @@ const nextReminderPlan = computed(() => {
     </div>
   </div>
   <div v-if="showBreakReminder" class="modal-backdrop">
-    <div class="modal task-reminder-modal">
-      <div class="reminder-bell">☕</div>
-      <h2>休息时间结束</h2>
-      <p>{{ breakReminderSubject }} · 可以继续学习了</p>
-      <div class="confirm-actions">
-        <button class="btn secondary" @click="finishBreakReminder(false)">
-          稍后继续</button
-        ><button class="btn primary" @click="finishBreakReminder(true)">
-          继续学习
-        </button>
+    <div
+      class="modal reminder-dialog dialog-action-panel"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="break-reminder-title"
+    >
+      <div class="dialog-action-layout">
+        <div class="dialog-action-body">
+          <h2 id="break-reminder-title" class="reminder-title">休息时间结束</h2>
+          <p class="reminder-note break-reminder-copy">
+            {{ breakReminderSubject }} 可以继续学习了
+          </p>
+        </div>
+        <div class="dialog-action-footer">
+          <VBtn class="dialog-action-secondary" variant="outlined" rounded="lg" @click="finishBreakReminder(false)">
+            稍后继续
+          </VBtn>
+          <VBtn class="dialog-action-primary" variant="flat" rounded="lg" @click="finishBreakReminder(true)">
+            继续学习
+          </VBtn>
+        </div>
       </div>
     </div>
   </div>
   <VDialog
     :model-value="showTaskReminder"
-    max-width="480"
+    max-width="430"
     :z-index="2300"
+    aria-labelledby="task-reminder-title"
     @update:model-value="!$event && dismissTaskReminder()"
-    ><VCard
-      v-if="showTaskReminder"
-      class="plan-confirm-dialog plan-dialog-card"
-      rounded="xl"
-      ><VCardTitle class="plan-dialog-title">{{
-        taskReminderEnded ? "学习时段已结束" : "学习计划提醒"
-      }}</VCardTitle
-      ><VCardText class="plan-confirm-content"
-        ><p v-if="taskReminderEnded">
-          「{{ taskReminderEnded.name }}」已结束。<span
-            v-if="!taskReminderEnded.saved"
-            >本次不足 10 分钟，未计入学习记录。</span
-          >
-        </p>
-        <p v-if="reminderCurrentPlan">
-          当前计划「{{ reminderCurrentPlan.subject }}」现在可以开始。
-        </p>
-        <p v-else-if="nextReminderPlan">
-          当前没有正在进行的学习计划。下一项「{{
-            nextReminderPlan.plan.subject
-          }}」将于
-          {{
-            nextReminderPlan.start.toLocaleString("zh-CN", {
-              month: "numeric",
-              day: "numeric",
-              hour: "2-digit",
-              minute: "2-digit",
-            })
-          }}
-          开始。
-        </p>
-        <p v-else>当前没有正在进行的学习计划。</p></VCardText
-      >
-      <div class="subject-form-actions plan-confirm-actions">
-        <VBtn
-          variant="tonal"
-          color="primary"
-          rounded="lg"
-          @click="dismissTaskReminder"
-          >知道了</VBtn
-        >
-      </div></VCard
-    ></VDialog
   >
+    <VCard v-if="showTaskReminder" class="reminder-dialog dialog-action-panel" rounded="xl">
+      <div class="dialog-action-layout">
+        <div class="dialog-action-body">
+          <h2 id="task-reminder-title" class="reminder-title">
+            {{ taskReminderEnded ? "学习时段已结束" : "学习计划提醒" }}
+          </h2>
+          <template v-if="taskReminderEnded">
+            <h3 class="reminder-task-name reminder-ended-name">{{ taskReminderEnded.name }}</h3>
+            <p class="reminder-note">
+              {{ taskReminderEnded.saved ? "本次学习已计入学习记录。" : "本次不足 10 分钟，未计入学习记录。" }}
+            </p>
+            <VDivider class="reminder-divider" />
+          </template>
+          <template v-if="reminderCurrentPlan">
+            <div class="reminder-plan">
+              <h3 class="reminder-task-name">{{ reminderCurrentPlan.subject }}</h3>
+              <span class="reminder-note reminder-plan-time">现在可开始</span>
+            </div>
+          </template>
+          <template v-else-if="nextReminderPlan">
+            <p class="reminder-note">下一项</p>
+            <div class="reminder-plan">
+              <h3 class="reminder-task-name">{{ nextReminderPlan.plan.subject }}</h3>
+              <time class="reminder-note reminder-plan-time" :datetime="nextReminderPlan.start.toISOString()">
+                {{ nextReminderTime }}
+              </time>
+            </div>
+          </template>
+          <p v-else class="reminder-note">当前没有正在进行的学习计划。</p>
+        </div>
+        <div class="dialog-action-footer">
+          <VBtn class="dialog-action-primary" variant="flat" rounded="lg" @click="dismissTaskReminder">
+            知道了
+          </VBtn>
+        </div>
+      </div>
+    </VCard>
+  </VDialog>
 </template>
 
 <style scoped>
 .modal-submit {
   width: 100%;
-  margin-top: 22px;
-}
-.modal-submit {
   margin-top: 24px;
 }
 
-.reminder-bell {
-  width: 48px;
-  height: 48px;
-  margin: 0 auto 14px;
-  display: grid;
-  place-items: center;
-  border-radius: 15px;
-  background: #eef1ff;
-  color: #2932e1;
-  font-size: 24px;
+.reminder-dialog {
+  background: var(--surface-app);
+  color: var(--ink);
 }
-.task-reminder-modal {
-  text-align: center;
+
+.reminder-title,
+.modal .reminder-title {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-heading);
+  font-weight: var(--weight-strong);
 }
-.task-reminder-modal h2 {
-  font-size: 23px;
+
+.reminder-note.break-reminder-copy {
+  color: var(--ink);
+  overflow-wrap: anywhere;
 }
-.task-reminder-modal > p {
-  margin: 12px 0 18px;
-  font-size: 16px;
-  color: #565a65;
+
+.reminder-task-name {
+  margin: 0;
+  font-size: var(--text-setting);
+  font-weight: 700;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.reminder-ended-name {
+  margin-block-end: var(--space-1);
+}
+
+.reminder-note {
+  margin: 0;
+  color: var(--color-today-muted);
+  font-size: var(--text-setting);
+  line-height: 1.6;
+}
+
+.reminder-divider {
+  margin-block: var(--space-4);
+  border-color: var(--outline-today);
+  opacity: 1;
+}
+
+.reminder-plan {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.reminder-plan-time {
+  font-size: var(--text-setting);
+  font-variant-numeric: tabular-nums;
 }
 </style>

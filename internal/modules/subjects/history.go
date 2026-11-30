@@ -162,3 +162,66 @@ func DeleteVersion(db *persistence.Queries, id string, now time.Time) error {
 		return err
 	})
 }
+
+// checkRestoredName 允许恢复删除前已共存的同名项目，拦截删除后新增的冲突。
+func checkRestoredName(tx *persistence.Queries, item Subject, day string, deletionID int64) error {
+	var conflict bool
+	err := tx.QueryRow(`SELECT EXISTS(SELECT 1 `+subjectAt+`
+		WHERE v.name=? AND i.subject_id<>? AND v.status<>'deleted'
+		AND NOT EXISTS (
+			SELECT 1 FROM subject_versions before_delete
+			WHERE before_delete.id=(
+				SELECT sv.id FROM subject_versions sv
+				WHERE sv.subject_id=i.subject_id AND sv.effective_day<=? AND sv.id<?
+				ORDER BY sv.effective_day DESC,sv.id DESC LIMIT 1
+			) AND before_delete.name=v.name AND before_delete.status<>'deleted'
+		))`, day, item.Name, item.ID, day, deletionID).Scan(&conflict)
+	if err == nil && conflict {
+		return errors.New("删除后出现同名学习项目，请先为另一个项目改名")
+	}
+	return err
+}
+
+// UndoDelete 在删除生效前恢复项目的上一版本，并重新校验关联排程。
+func UndoDelete(db *persistence.Queries, id int64, now time.Time) error {
+	day := studycalendar.Tomorrow(now)
+	return db.WithTx(func(tx *persistence.Queries) error {
+		var deletionID int64
+		var status, effectiveDay string
+		err := tx.QueryRow(`SELECT id,status,effective_day FROM subject_versions WHERE subject_id=?
+			ORDER BY effective_day DESC,id DESC LIMIT 1`, id).Scan(&deletionID, &status, &effectiveDay)
+		if errors.Is(err, sql.ErrNoRows) {
+			return errors.New("学习项目不存在")
+		}
+		if err != nil {
+			return err
+		}
+		if status != plans.Deleted || effectiveDay != day {
+			return errors.New("该学习项目没有可撤销的待删除操作")
+		}
+		item := Subject{ID: id}
+		var createdAt string
+		err = tx.QueryRow(`SELECT name,color,sort_order,created_at,status FROM subject_versions WHERE subject_id=?
+			ORDER BY effective_day DESC,id DESC LIMIT 1 OFFSET 1`, id).
+			Scan(&item.Name, &item.Color, &item.SortOrder, &createdAt, &status)
+		if errors.Is(err, sql.ErrNoRows) {
+			return errors.New("找不到删除前的项目版本")
+		}
+		if err != nil {
+			return err
+		}
+		if status == plans.Deleted {
+			return errors.New("该学习项目的上一版本已删除")
+		}
+		if err := checkRestoredName(tx, item, day, deletionID); err != nil {
+			return err
+		}
+		if err := appendSubject(tx, item, day, createdAt, status); err != nil {
+			return err
+		}
+		if status == plans.Active {
+			return plans.ValidateSubjectSchedule(tx, item.ID, day)
+		}
+		return nil
+	})
+}

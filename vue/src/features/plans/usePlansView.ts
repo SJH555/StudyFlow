@@ -6,6 +6,7 @@ import { plannedStudyMinutes } from "../../shared/format";
 
 // 计划页视图派生：项目筛选列表/选项与今日学习分配（饼图与日程摘要）。
 export type PlanTab = "active" | "stopped";
+export type PlanFilterOption = { value: number; title: string; color?: string };
 
 export function usePlansView(tab: Ref<PlanTab>) {
   const plansStore = usePlansStore();
@@ -24,21 +25,26 @@ export function usePlansView(tab: Ref<PlanTab>) {
   );
 
   const planFilterOptions = computed(() => {
-    const projects = new Map<number, string>();
+    const projects = new Map<number, PlanFilterOption>();
     for (const plan of tabPlans.value) {
-      if (!projects.has(plan.subjectId)) projects.set(plan.subjectId, plan.subject);
+      if (!projects.has(plan.subjectId)) {
+        projects.set(plan.subjectId, { value: plan.subjectId, title: plan.subject, color: plan.color });
+      }
     }
     for (const subject of subjectsStore.managedSubjects) {
-      if (projects.has(subject.id) && !subject.deleted) projects.set(subject.id, subject.name);
+      if (projects.has(subject.id) && !subject.deleted) {
+        projects.set(subject.id, { value: subject.id, title: subject.name, color: subject.color });
+      }
     }
     return [
       { title: "全部项目", value: 0 },
-      ...Array.from(projects, ([value, title]) => ({ title, value })),
+      ...projects.values(),
     ];
   });
 
   // 今日计划按科目聚合（饼图）与今日日程摘要（起始/结束/学习/休息/空档）。
   const planBreakdown = computed(() => {
+    const colors = new Map(subjectsStore.allSubjects.map((subject) => [subject.id, subject.color]));
     const groups = new Map<
       number,
       { id: number; name: string; color: string; minutes: number }
@@ -47,7 +53,7 @@ export function usePlansView(tab: Ref<PlanTab>) {
       const item = groups.get(p.subjectId) || {
         id: p.subjectId,
         name: p.subject,
-        color: p.color,
+        color: colors.get(p.subjectId) ?? p.color,
         minutes: 0,
       };
       item.minutes += plannedStudyMinutes(p);

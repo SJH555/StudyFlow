@@ -3,6 +3,9 @@ import { computed } from "vue";
 
 const props = defineProps<{
   action: "accept" | "complete" | "reopen" | "edit" | "delete";
+  warning?: boolean;
+  label?: string;
+  flat?: boolean;
 }>();
 
 const actions = {
@@ -18,13 +21,14 @@ const appearance = computed(() => actions[props.action]);
 <template>
   <VBtn
     class="list-action-button"
-    variant="tonal"
-    :color="appearance.color"
+    :class="{ 'list-action-warning': warning }"
+    :variant="warning || flat ? 'flat' : 'tonal'"
+    :color="warning || flat ? undefined : appearance.color"
     size="small"
     rounded="lg"
     :prepend-icon="appearance.icon"
   >
-    {{ appearance.label }}
+    {{ label ?? appearance.label }}
   </VBtn>
 </template>
 
@@ -40,6 +44,17 @@ const appearance = computed(() => actions[props.action]);
 }
 .list-action-button :deep(.v-btn__prepend) {
   margin-inline-end: var(--space-1);
+}
+.list-action-warning.v-btn {
+  background: var(--surface-finish-confirm);
+  color: var(--color-finish-confirm);
+  font-size: var(--text-setting);
+}
+.list-action-warning.v-btn:enabled:hover {
+  background: var(--surface-finish-confirm-hover);
+}
+.list-action-warning.v-btn:enabled:hover:not(:active):not(:focus-visible) :deep(.v-btn__overlay) {
+  opacity: 0;
 }
 @media (max-width: 1050px) {
   :global(.subject-directory-actions) .list-action-button {

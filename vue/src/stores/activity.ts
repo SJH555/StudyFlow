@@ -1,5 +1,6 @@
 import { computed, ref } from "vue";
 import { defineStore } from "pinia";
+import { Window } from "@wailsio/runtime";
 import { api, type Activity } from "../api";
 import { parseDateKey } from "../shared/format";
 import { useAppStore } from "./app";
@@ -23,6 +24,8 @@ export const useActivityStore = defineStore("activity", () => {
   const activityStartHour = ref("09");
   const activityStartMinute = ref("00");
   const activitySkipRest = ref(false);
+  // 提醒提交后是否自动收起窗口，避免用户学习时被弹出的窗口抢走焦点。
+  const activityAutoHide = ref(false);
   const activityDateMenu = ref(false);
   const showActivity = ref(false);
 
@@ -40,8 +43,45 @@ export const useActivityStore = defineStore("activity", () => {
       activityIntervalInput.value.trim() !==
         (settingsStore.settings.activityInterval || "30") ||
       activitySkipRest.value !==
-        (settingsStore.settings.activitySkipRest === "1"),
+        (settingsStore.settings.activitySkipRest === "1") ||
+      activityAutoHide.value !==
+        (settingsStore.settings.activityAutoHideAfterRecord === "1"),
   );
+
+  // 保存按钮的可用条件，校验规则与 saveActivitySchedule 保持一致。
+  const activitySettingsValid = computed(() => {
+    const raw = activityIntervalInput.value.trim();
+    const interval = Number(raw);
+    const start = `${activityStartHour.value}:${activityStartMinute.value}`;
+    return (
+      /^\d+$/.test(raw) &&
+      Number.isSafeInteger(interval) &&
+      interval >= 1 &&
+      interval <= 1440 &&
+      /^([01]\d|2[0-3]):[0-5]\d$/.test(start)
+    );
+  });
+
+  // 与后端 ReminderDue 对齐：从已保存的开始时间起每 interval 分钟触发一次，
+  // 当天触发点用尽后回到次日开始时间。跳过休息只影响是否弹窗，不改变触发序列。
+  const nextActivityReminder = computed(() => {
+    if (!activityEnabled.value) return "";
+    const config = settingsStore.settings;
+    const interval = Number(config.activityInterval || "30");
+    const start = config.activityStartTime || "09:00";
+    const parts = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(start);
+    if (!parts || !Number.isSafeInteger(interval) || interval < 1 || interval > 1440)
+      return "";
+    const startMinutes = Number(parts[1]) * 60 + Number(parts[2]);
+    const now = new Date(appStore.now);
+    const currentMinutes = now.getHours() * 60 + now.getMinutes();
+    const clock = (minutes: number) =>
+      `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+    if (currentMinutes < startMinutes) return start;
+    const steps = Math.floor((currentMinutes - startMinutes) / interval) + 1;
+    const nextMinutes = startMinutes + steps * interval;
+    return nextMinutes > 1439 ? `次日 ${clock(startMinutes)}` : clock(nextMinutes);
+  });
 
   // 启动加载设置后回填表单与开关。
   function applySettings() {
@@ -50,6 +90,8 @@ export const useActivityStore = defineStore("activity", () => {
     activityIntervalInput.value =
       settingsStore.settings.activityInterval || "30";
     activitySkipRest.value = settingsStore.settings.activitySkipRest === "1";
+    activityAutoHide.value =
+      settingsStore.settings.activityAutoHideAfterRecord === "1";
     const reminderStart = settingsStore.settings.activityStartTime || "09:00";
     activityStartHour.value = reminderStart.slice(0, 2);
     activityStartMinute.value = reminderStart.slice(3, 5);
@@ -119,6 +161,9 @@ export const useActivityStore = defineStore("activity", () => {
         }
       }
       await fetchForDate(appStore.selectedDate);
+      // 行为由已保存的设置驱动，未点「保存设置」的草稿不生效；手动「记录此刻」不收起窗口。
+      if (fromReminder && settingsStore.settings.activityAutoHideAfterRecord === "1")
+        await Window.Hide();
     } catch (e) {
       appStore.setError(e);
     } finally {
@@ -150,6 +195,7 @@ export const useActivityStore = defineStore("activity", () => {
       activityInterval: String(interval),
       activityReminderEnabled: enable ? "1" : "0",
       activitySkipRest: activitySkipRest.value ? "1" : "0",
+      activityAutoHideAfterRecord: activityAutoHide.value ? "1" : "0",
     };
     try {
       await api.saveSettings(saved);
@@ -199,10 +245,13 @@ export const useActivityStore = defineStore("activity", () => {
     activityStartHour,
     activityStartMinute,
     activitySkipRest,
+    activityAutoHide,
     activityDateMenu,
     showActivity,
     activityIntervalNumber,
     activitySettingsDirty,
+    activitySettingsValid,
+    nextActivityReminder,
     applySettings,
     fetchForDate,
     beginActivityReminder,

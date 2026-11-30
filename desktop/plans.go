@@ -121,7 +121,12 @@ func (a *App) versionedPlans(db *persistence.Queries, w http.ResponseWriter, r *
 	if r.Method == http.MethodPatch {
 		status = query.Get("status")
 	}
-	if err := plans.ChangeStatus(db, id, status, now); err != nil {
+	if r.Method == http.MethodPatch && status == "undo-delete" {
+		err = plans.UndoDelete(db, id, now)
+	} else {
+		err = plans.ChangeStatus(db, id, status, now)
+	}
+	if err != nil {
 		fail(w, err)
 		return
 	}

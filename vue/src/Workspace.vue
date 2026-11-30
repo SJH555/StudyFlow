@@ -12,6 +12,7 @@ import { usePlansForm } from "./features/plans/usePlans";
 import { useManualDraft } from "./features/sessions/useManualDraft";
 import { useWindowFrame } from "./features/window/useWindowFrame";
 import { useSidebar } from "./features/navigation/useSidebar";
+import PrimarySidebar from "./features/navigation/PrimarySidebar.vue";
 import { useKeyboardShortcuts } from "./features/interactions/useKeyboardShortcuts";
 import { useBootstrap } from "./features/useBootstrap";
 import { useLifecycle } from "./features/useLifecycle";
@@ -54,17 +55,8 @@ const plansForm = usePlansForm();
 const { windowsTitlebar, windowsMaximised, windowAction } = useWindowFrame(
   appStore.setError,
 );
-const {
-  primaryNavigation,
-  sidebarMinWidth,
-  sidebarMaxWidth,
-  sidebarWidth,
-  sidebarCompact,
-  beginSidebarResize,
-  moveSidebarResize,
-  endSidebarResize,
-  resizeSidebarByKey,
-} = useSidebar();
+const sidebar = useSidebar();
+const { sidebarMinWidth, sidebarMaxWidth, sidebarWidth } = sidebar;
 
 const reviewRefs = storeToRefs(reviewStore);
 const sessionsRefs = storeToRefs(sessionsStore);
@@ -109,7 +101,6 @@ useLifecycle({ load, handleDialogKeydown });
       'today-shell': page === 'today',
       'windows-frame': windowsTitlebar,
       'windows-maximised': windowsTitlebar && windowsMaximised,
-      'sidebar-compact': page !== 'today' && sidebarCompact,
     }"
     :style="{
       '--sidebar-width': sidebarWidth + 'px',
@@ -147,70 +138,7 @@ useLifecycle({ load, handleDialogKeydown });
         </button>
       </div>
     </div>
-    <aside class="sidebar app-sidebar">
-      <div class="brand">
-        <img class="brand-logo" src="/app-icon.png" alt="" />
-        <div><b>StudyFlow</b></div>
-      </div>
-      <VList
-        class="app-primary-nav"
-        density="comfortable"
-        nav
-        aria-label="主导航"
-      >
-        <VListItem
-          v-for="item in primaryNavigation"
-          :key="item.key"
-          :title="item.label"
-          :aria-label="item.label"
-          :prepend-icon="item.icon"
-          :active="page === item.key"
-          :color="page === 'today' ? undefined : 'primary'"
-          rounded="lg"
-          @click="page = item.key"
-          ><VTooltip v-if="page !== 'today' && sidebarCompact" activator="parent" location="end">{{
-            item.label
-          }}</VTooltip></VListItem
-        >
-      </VList>
-      <div class="sidebar-bottom">
-        <VDivider /><VList
-          class="app-primary-nav"
-          density="comfortable"
-          nav
-          aria-label="设置导航"
-          ><VListItem
-            title="设置"
-            aria-label="设置"
-            prepend-icon="mdi-cog-outline"
-            :active="page === 'settings'"
-            color="primary"
-            rounded="lg"
-            @click="page = 'settings'"
-            ><VTooltip v-if="page !== 'today' && sidebarCompact" activator="parent" location="end"
-              >设置</VTooltip
-            ></VListItem
-          ></VList
-        >
-      </div>
-      <div
-        v-if="page !== 'today'"
-        class="nav-resize-handle sidebar-resize-handle"
-        role="separator"
-        aria-label="调整侧边栏宽度"
-        aria-orientation="vertical"
-        :aria-valuenow="sidebarWidth"
-        :aria-valuemin="sidebarMinWidth"
-        :aria-valuemax="sidebarMaxWidth"
-        tabindex="0"
-        @pointerdown.stop="beginSidebarResize"
-        @pointermove.stop="moveSidebarResize"
-        @pointerup.stop="endSidebarResize"
-        @pointercancel.stop="endSidebarResize"
-        @click.stop.prevent
-        @keydown="resizeSidebarByKey"
-      />
-    </aside>
+    <PrimarySidebar v-model="page" :controls="sidebar" />
     <main
       class="main"
       :class="{
@@ -220,13 +148,14 @@ useLifecycle({ load, handleDialogKeydown });
         'stats-main': page === 'stats',
         'activity-main': page === 'activity',
         'review-main': page === 'summary',
-        'settings-main': page === 'settings' || page === 'summary',
+        'settings-main': page === 'settings',
       }"
     >
       <div
         class="content"
         :class="{
           'today-content': page === 'today',
+          'activity-content': page === 'activity',
           'review-content': page === 'summary',
           'settings-content': page === 'settings',
         }"
@@ -257,22 +186,32 @@ useLifecycle({ load, handleDialogKeydown });
 </template>
 
 <style scoped>
+/* 活动提醒页没有独立页标题，内容区上提但不高过左侧导航的上边框；整页不产生滚动条。 */
+.content.activity-content {
+  max-width: none;
+  height: calc(100dvh - var(--workspace-titlebar-height));
+  padding-block: var(--space-5) var(--space-4);
+  padding-inline: 0 var(--space-3);
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.content.activity-content::-webkit-scrollbar {
+  display: none;
+}
+
 .content.review-content {
   position: relative;
   max-width: none;
   min-height: 0;
-  padding: 8px 0;
+  padding: var(--space-3) 18px var(--space-4) 3px;
   overflow: visible;
 }
 .content.settings-content {
   max-width: none;
-  padding: 8px 0 8px;
-}
-.content.settings-content {
-  background: #fff;
-}
-.content.settings-content {
-  background: transparent;
+  min-height: 0;
+  padding: var(--space-3) 18px var(--space-4) 3px;
+  overflow: visible;
 }
 
 .review-main {
@@ -282,13 +221,5 @@ useLifecycle({ load, handleDialogKeydown });
   --review-line: #dce4f6;
   --review-surface: #ffffff;
   --review-soft: #e8eeff;
-  background:
-    radial-gradient(
-      ellipse 66% 38% at 96% 0%,
-      #dfe7ff 0%,
-      #edf2ff 56%,
-      transparent 100%
-    ),
-    linear-gradient(125deg, #f9fbff 0%, #f4f7ff 100%);
 }
 </style>

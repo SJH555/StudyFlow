@@ -1,14 +1,15 @@
 <script setup lang="ts">
+import { computed, ref } from "vue";
 import { storeToRefs } from "pinia";
 import { useAppStore } from "../../stores/app";
 import { useSettingsStore } from "../../stores/settings";
 import { useActivityStore } from "../../stores/activity";
 import { exportHtml } from "../export/exportHtml";
-import { hourOptions, minuteOptions } from "../../shared/constants";
 import { time, formatDateChinese } from "../../shared/format";
+import StudyTimePicker from "../../shared/StudyTimePicker.vue";
+import StackedNumberInput from "../../shared/StackedNumberInput.vue";
 
 const { selectedDate, todayKey } = storeToRefs(useAppStore());
-
 const { settings } = storeToRefs(useSettingsStore());
 
 const activityStore = useActivityStore();
@@ -20,8 +21,10 @@ const {
   activityStartHour,
   activityStartMinute,
   activitySkipRest,
+  activityAutoHide,
   activityIntervalNumber,
   activitySettingsDirty,
+  nextActivityReminder,
 } = storeToRefs(activityStore);
 const {
   openActivity,
@@ -29,562 +32,646 @@ const {
   toggleActivityReminder,
   pickActivityDate,
 } = activityStore;
+
+// 摘要反映当前已生效的调度设置，未保存的草稿不改变它。
+const scheduleSummary = computed(() => {
+  const start = settings.value.activityStartTime || "09:00";
+  const interval = settings.value.activityInterval || "30";
+  return `${start} 开始 · 每 ${interval} 分钟`;
+});
+
+const canSave = computed(() => activitySettingsDirty.value && !activitySettingsSaving.value);
+
+// 顶部卡片默认展开；收起后只留状态行，下面的活动记录顺势上移。
+const settingsExpanded = ref(true);
 </script>
 
 <template>
-  <div class="page-heading">
-    <div><h1>活动提醒</h1></div>
-    <div class="heading-actions">
-      <VMenu v-model="activityDateMenu" :close-on-content-click="false"
-        ><template #activator="{ props }"
-          ><VBtn
-            v-bind="props"
-            variant="outlined"
-            color="primary"
-            prepend-icon="mdi-calendar-month-outline"
-            append-icon="mdi-chevron-down"
-            class="activity-date-trigger"
-            >{{ formatDateChinese(selectedDate) }}</VBtn
-          ></template
-        ><VDatePicker
-          :key="todayKey"
-          :model-value="selectedDate"
-          color="primary"
-          hide-title
-          hide-header
-          @update:model-value="pickActivityDate" /></VMenu
-      ><VBtn
-        class="activity-export-button"
-        variant="outlined"
-        color="primary"
-        rounded="lg"
-        prepend-icon="mdi-export-variant"
-        @click="exportHtml('activity')"
-        >导出 HTML</VBtn
-      ><VBtn
-        variant="tonal"
-        color="primary"
-        rounded="lg"
-        prepend-icon="mdi-plus"
-        @click="openActivity"
-        >记录此刻</VBtn
-      >
-    </div>
-  </div>
-  <div class="activity-reminder-card">
-    <div class="reminder-main">
-      <span class="reminder-state">{{
-        activityEnabled ? "提醒运行中" : "提醒已关闭"
-      }}</span>
-      <h2>定时记录当前活动</h2>
-      <p>
-        从 {{ settings.activityStartTime || "09:00" }} 开始，每隔
-        {{ settings.activityInterval || 30 }} 分钟弹出记录框。
-      </p>
-      <VBtn
-        class="reminder-main-button"
-        :variant="activityEnabled ? 'tonal' : 'flat'"
-        color="primary"
-        rounded="lg"
-        :prepend-icon="activityEnabled ? 'mdi-stop' : 'mdi-play'"
-        @click="toggleActivityReminder"
-        >{{ activityEnabled ? "关闭提醒" : "开始提醒" }}</VBtn
-      >
-    </div>
-    <div class="reminder-fields">
-      <label
-        >开始时间
-        <div class="plan-time-select">
-          <VSelect
-            v-model="activityStartHour"
-            :items="hourOptions"
-            aria-label="活动提醒开始小时"
-            variant="outlined"
-            color="primary"
-            density="comfortable"
-            :menu-props="{ contentClass: 'activity-time-menu', maxHeight: 280 }"
-            hide-details
-          /><span>:</span
-          ><VSelect
-            v-model="activityStartMinute"
-            :items="minuteOptions"
-            aria-label="活动提醒开始分钟"
-            variant="outlined"
-            color="primary"
-            density="comfortable"
-            :menu-props="{ contentClass: 'activity-time-menu', maxHeight: 280 }"
-            hide-details
-          /></div></label
-      ><VNumberInput
-        v-model="activityIntervalNumber"
-        label="提醒间隔（分钟）"
-        placeholder="例如 30"
-        variant="outlined"
-        density="comfortable"
-        control-variant="stacked"
-        :min="1"
-        :max="1440"
-        hide-details="auto"
-      />
-      <div class="activity-skip-rest-row">
-        <div>
-          <strong>跳过休息时间</strong
-          ><small>计划内暂停休息、两项计划之间的空档不提醒。</small>
+  <div class="activity-page">
+    <section class="activity-card activity-status-card" aria-label="提醒状态与设置">
+      <div class="activity-status-row">
+        <button
+          type="button"
+          class="activity-status-toggle"
+          :aria-expanded="settingsExpanded"
+          aria-controls="activity-settings-body"
+          aria-label="切换提醒设置"
+          @click="settingsExpanded = !settingsExpanded"
+        >
+          <VIcon class="activity-status-icon" icon="mdi-bell-outline" aria-hidden="true" />
+          <span class="activity-status-copy">
+            <span class="activity-status-title">
+              {{ activityEnabled ? "提醒已开启" : "提醒未开启" }}
+            </span>
+            <span class="activity-status-summary">{{ scheduleSummary }}</span>
+            <span class="activity-status-hint">单击此框可展开收起提示</span>
+          </span>
+        </button>
+        <div class="activity-status-actions">
+          <span v-if="activityEnabled && nextActivityReminder" class="activity-next-reminder">
+            下次提醒 <strong>{{ nextActivityReminder }}</strong>
+          </span>
+          <VBtn
+            class="activity-button activity-start-button"
+            :class="activityEnabled ? 'activity-secondary' : 'activity-primary'"
+            variant="flat"
+            :prepend-icon="activityEnabled ? 'mdi-stop' : 'mdi-play'"
+            @click="toggleActivityReminder"
+          >{{ activityEnabled ? "停止提醒" : "开始提醒" }}</VBtn>
         </div>
-        <VSwitch
-          v-model="activitySkipRest"
-          color="primary"
-          inset
-          hide-details
-          aria-label="跳过休息时间"
-        />
       </div>
-      <VBtn
-        class="reminder-save-button"
-        variant="tonal"
-        color="primary"
-        rounded="lg"
-        prepend-icon="mdi-content-save-outline"
-        :loading="activitySettingsSaving"
-        :disabled="!activitySettingsDirty || activitySettingsSaving"
-        @click="saveActivitySchedule()"
-        >保存设置</VBtn
-      >
-    </div>
-  </div>
-  <div class="activity-timeline">
-    <div class="activity-day">
-      {{ formatDateChinese(selectedDate) }} <span>·</span>
-      {{ activities.length }} 次记录
-    </div>
-    <div class="activity-records-list">
-      <div v-for="a in activities" :key="a.id" class="activity-row">
-        <div class="activity-time">{{ time(a.happenedAt) }}</div>
-        <div class="activity-line"><i></i></div>
-        <div class="activity-entry">
-          <div class="activity-entry-icon">✦</div>
-          <div>
-            <b>{{ a.content }}</b
-            ><small
-              >记录于
-              {{
-                new Date(a.happenedAt).toLocaleTimeString("zh-CN", {
-                  hour: "2-digit",
-                  minute: "2-digit",
-                  second: "2-digit",
-                })
-              }}</small
-            >
+
+      <Transition name="activity-settings">
+        <div v-if="settingsExpanded" id="activity-settings-body" class="activity-settings-body">
+          <div class="activity-settings-divider" role="separator"></div>
+
+          <div class="activity-settings-row">
+        <div class="activity-settings-grid">
+          <div class="activity-setting-group">
+            <div class="activity-setting-line">
+              <span class="activity-setting-label">开始时间</span>
+              <div class="activity-time-field">
+                <StudyTimePicker
+                  v-model:hour="activityStartHour"
+                  v-model:minute="activityStartMinute"
+                  label="活动提醒开始时间"
+                  menu-location="bottom center"
+                />
+              </div>
+            </div>
+          </div>
+          <div class="activity-setting-group">
+            <div class="activity-setting-line">
+              <span class="activity-setting-label">提醒间隔</span>
+              <div class="activity-interval-field">
+                <StackedNumberInput
+                  v-model="activityIntervalNumber"
+                  suffix="分钟"
+                  density="compact"
+                  :min="1"
+                  :max="1440"
+                  aria-label="提醒间隔（分钟）"
+                />
+              </div>
+            </div>
+          </div>
+          <div class="activity-setting-group">
+            <div class="activity-setting-line">
+              <span class="activity-setting-label">跳过休息与计划间空档</span>
+              <VSwitch
+                v-model="activitySkipRest"
+                class="study-form-switch"
+                inset
+                hide-details
+                aria-label="跳过休息与计划间空档"
+              />
+            </div>
+          </div>
+          <div class="activity-setting-group">
+            <div class="activity-setting-line">
+              <span class="activity-setting-label">提交后自动收起窗口</span>
+              <VSwitch
+                v-model="activityAutoHide"
+                class="study-form-switch"
+                inset
+                hide-details
+                aria-label="提交后自动收起窗口"
+              />
+            </div>
           </div>
         </div>
-      </div>
-      <div v-if="!activities.length" class="section-empty activity-empty">
-        <div class="review-empty-illustration">
-          <VIcon icon="mdi-bell-off-outline" />
+        <VBtn
+          class="activity-button activity-save-button"
+          :class="canSave ? 'activity-primary' : 'activity-secondary'"
+          variant="flat"
+          prepend-icon="mdi-content-save-outline"
+          :loading="activitySettingsSaving"
+          :disabled="!canSave"
+          @click="saveActivitySchedule()"
+        >保存设置</VBtn>
+          </div>
         </div>
-        <b>暂无活动记录</b>
+      </Transition>
+    </section>
+
+    <section class="activity-card activity-records-card" aria-label="活动记录">
+      <header class="activity-records-header">
+        <div class="activity-records-title">
+          <h2>活动记录</h2>
+          <span class="activity-records-count">· {{ activities.length }} 条</span>
+        </div>
+        <div class="heading-actions activity-records-actions">
+          <VMenu
+            v-model="activityDateMenu"
+            location="bottom end"
+            :offset="6"
+            :close-on-content-click="false"
+          >
+            <template #activator="{ props }">
+              <VBtn
+                v-bind="props"
+                class="activity-date-trigger"
+                variant="outlined"
+                prepend-icon="mdi-calendar-month-outline"
+                append-icon="mdi-chevron-down"
+                aria-label="日期选择"
+              >{{ formatDateChinese(selectedDate) }}</VBtn>
+            </template>
+            <VDatePicker
+              :key="todayKey"
+              :model-value="selectedDate"
+              color="var(--color-today-accent)"
+              hide-title
+              hide-header
+              @update:model-value="pickActivityDate"
+            />
+          </VMenu>
+          <VBtn
+            class="activity-button activity-secondary activity-export-button"
+            variant="flat"
+            prepend-icon="mdi-export-variant"
+            @click="exportHtml('activity')"
+          >导出 HTML</VBtn>
+          <VBtn
+            class="activity-button activity-primary activity-record-button"
+            variant="flat"
+            prepend-icon="mdi-plus"
+            @click="openActivity"
+          >记录此刻</VBtn>
+        </div>
+      </header>
+
+      <div
+        class="activity-records-list"
+        role="region"
+        :aria-label="`${formatDateChinese(selectedDate)}活动记录`"
+        tabindex="0"
+      >
+        <div v-for="a in activities" :key="a.id" class="activity-record-row">
+          <time class="activity-record-time" :datetime="a.happenedAt">{{ time(a.happenedAt) }}</time>
+          <div class="activity-record-timeline" aria-hidden="true">
+            <span class="activity-record-dot"></span>
+          </div>
+          <div class="activity-record-content">{{ a.content }}</div>
+        </div>
+        <p v-if="!activities.length" class="activity-record-empty">当天暂无活动记录</p>
       </div>
-    </div>
+    </section>
   </div>
 </template>
 
 <style scoped>
-.reminder-fields .plan-time-select > span {
-  font-size: 18px;
-}
-.reminder-fields :deep(.plan-time-select .v-field input) {
-  height: auto;
-  width: 100%;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
+.activity-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  height: 100%;
+  min-height: 0;
+  color: var(--ink);
 }
 
-:global(.activity-time-menu.v-overlay__content) {
-  border: 1px solid var(--outline-card);
-  border-radius: 10px !important;
-  background: var(--surface-card);
-  box-shadow: 0 8px 24px color-mix(in srgb, var(--ink) 12%, transparent);
+.activity-card {
+  border: 1px solid var(--outline-today);
+  border-radius: var(--shape-medium);
+  background: var(--surface-app);
+  box-shadow: var(--elevation-today-card);
 }
-:global(.activity-time-menu .v-list) {
-  padding: 6px;
+
+.activity-status-card {
+  flex: none;
+  padding: var(--space-5) var(--space-6);
+}
+
+.activity-status-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: 64px;
+}
+
+/* 左侧状态区整体是可点击的折叠开关，不占用右侧按钮区。 */
+.activity-status-toggle {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--space-4);
+  min-inline-size: 0;
+  min-height: 64px;
+  padding: 0;
+  border: 0;
   background: transparent;
-}
-:global(.activity-time-menu .v-list-item) {
-  margin: 2px 0;
-  border-radius: 8px;
-}
-:global(.activity-time-menu .v-list-item--active) {
-  background: #f1f4fb !important;
-  color: var(--ink) !important;
-}
-.activity-records-list {
-  padding: 12px 18px;
-  border: 1px dashed color-mix(in srgb, var(--ink) 24%, var(--outline-card));
-  border-radius: 10px;
-}
-.activity-empty {
-  margin: 0;
-  min-height: 195px;
-  align-content: center;
-}
-.activity-empty :deep(.v-icon) {
-  color: var(--purple) !important;
-}
-.activity-empty b {
   color: var(--ink);
-  font-size: 16px;
+  text-align: start;
 }
-.activity-date-trigger {
-  background: #fff;
-  text-transform: none;
-  letter-spacing: 0;
+
+.activity-status-toggle:focus-visible {
+  outline: 2px solid var(--color-today-accent);
+  outline-offset: 4px;
 }
-.reminder-fields label > input {
-  background: #fff;
+
+html[data-pointer-focus] .activity-status-toggle:focus-visible {
+  outline: none;
 }
-.reminder-fields :deep(.plan-time-select .v-field__overlay) {
+
+.activity-status-icon {
+  flex: none;
+  color: var(--ink);
+  font-size: 32px;
+}
+
+.activity-status-copy {
+  display: grid;
+  min-width: 0;
+}
+
+.activity-status-title {
+  color: var(--ink);
+  font-size: calc(var(--text-heading) + 4px);
+  font-weight: var(--weight-strong);
+  line-height: 1.3;
+}
+
+.activity-status-summary {
+  margin-top: var(--space-1);
+  color: var(--color-today-muted);
+  font-size: var(--text-title);
+}
+
+.activity-status-hint {
+  margin-top: var(--space-3);
+  color: var(--color-today-muted);
+  font-size: var(--text-small);
+}
+
+.activity-status-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-5);
+  margin-inline-start: auto;
+}
+
+.activity-next-reminder {
+  color: var(--color-today-muted);
+  font-size: var(--text-title);
+  white-space: nowrap;
+}
+
+.activity-next-reminder strong {
+  color: var(--color-today-accent);
+  font-size: var(--text-heading);
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums;
+}
+
+.activity-settings-divider {
+  height: 1px;
+  margin: var(--space-4) 0;
+  background: var(--outline-today);
+}
+
+/* 设置区展开/收起：高度与淡入淡出同步，下面的活动记录顺势上移。 */
+.activity-settings-enter-active,
+.activity-settings-leave-active {
+  overflow: hidden;
+  transition:
+    opacity 160ms ease,
+    max-block-size 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  max-block-size: 320px;
+}
+
+.activity-settings-enter-from,
+.activity-settings-leave-to {
+  opacity: 0;
+  max-block-size: 0;
+}
+
+.activity-settings-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+}
+
+/* 固定两行两列：右列不再贴到最右，中间空白压到约原来的 1/4；保存按钮在右侧跨两行垂直居中。 */
+.activity-settings-grid {
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: max-content max-content;
+  justify-content: start;
+  row-gap: var(--space-3);
+  column-gap: clamp(48px, 12%, 128px);
+  min-width: 0;
+}
+
+.activity-setting-group {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.activity-setting-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  block-size: var(--size-list-action);
+}
+
+.activity-setting-label {
+  color: var(--ink);
+  font-size: var(--text-setting);
+  white-space: nowrap;
+}
+
+.activity-time-field {
+  flex: none;
+  inline-size: 96px;
+}
+
+.activity-time-field :deep(.plan-time-trigger.v-btn) {
+  block-size: var(--size-list-action);
+  padding-inline: var(--space-3);
+  border-color: var(--outline-today);
+  border-radius: var(--shape-small);
+  color: var(--color-today-accent);
+  font-size: var(--text-setting);
+}
+
+.activity-time-field :deep(.plan-time-trigger .v-btn__append) {
+  color: var(--color-today-accent);
+}
+
+.activity-time-field :deep(.plan-time-trigger.v-btn:hover) {
+  background: var(--surface-action-hover);
+}
+
+.activity-time-field :deep(.plan-time-trigger.v-btn:hover .v-btn__overlay) {
   opacity: 0;
 }
-.reminder-main :deep(.reminder-main-button.v-btn) {
-  text-transform: none;
-  letter-spacing: 0;
-}
-.reminder-fields > .v-input {
-  margin: 0;
-}
-.reminder-fields :deep(.v-field) {
-  background: var(--surface-card);
-  border-radius: 10px;
-}
-.reminder-fields :deep(.reminder-save-button.v-btn) {
-  justify-self: end;
-  min-width: 112px;
-  height: 40px;
-  text-transform: none;
-  letter-spacing: 0;
-}
-.reminder-main :deep(.reminder-main-button.v-btn) {
-  border-radius: 8px !important;
-  background: var(--surface-hidden) !important;
-  color: var(--purple) !important;
-  box-shadow: none !important;
-  font-weight: 600;
-}
-.reminder-main :deep(.reminder-main-button.v-btn .v-icon) {
-  font-size: 24px;
-}
-.reminder-fields :deep(.v-number-input input) {
-  height: auto;
-  width: 100%;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  color: inherit;
-  font: inherit;
-}
-.reminder-fields :deep(.v-number-input .v-field input) {
-  height: auto;
-  width: 100%;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  color: inherit;
-  font: inherit;
-}
-.reminder-fields :deep(.v-number-input .v-field) {
-  background: #fff;
-  border: 1px solid var(--outline-card);
-  border-radius: 10px;
-  box-shadow: none;
-}
-.reminder-fields :deep(.plan-time-select .v-field) {
-  background: var(--surface-app);
-  border-radius: 10px;
-  box-shadow: none;
-}
-.reminder-main :deep(.reminder-main-button.v-btn) {
-  min-width: 176px;
-  height: 50px;
-  margin-top: 10px;
-  padding-inline: 22px;
-  font-size: 17px;
-}
-.heading-actions :deep(.activity-export-button.v-btn) {
-  background: #f1f2f4 !important;
-  color: #505866 !important;
-  border: 1px solid #e0e3e9 !important;
-  box-shadow: none !important;
-  text-transform: none;
-  letter-spacing: 0;
-}
-.reminder-fields :deep(.v-number-input .v-field__input) {
-  padding-inline-start: 14px !important;
-  padding-inline-end: 10px !important;
-}
-.activity-export-button.v-btn {
-  background: #f1f2f4 !important;
-  color: #505866 !important;
-  border: 1px solid #e0e3e9 !important;
-  box-shadow: none !important;
-  text-transform: none;
-  letter-spacing: 0;
-}
-.reminder-fields .plan-time-select {
-  gap: 12px;
-  margin-top: 11px;
-}
-.reminder-fields > .v-input {
-  margin-top: 4px;
-}
-.reminder-fields :deep(.plan-time-select .v-field--focused) {
-  background: var(--surface-app) !important;
-}
-.reminder-fields :deep(.plan-time-select .v-field--active) {
-  background: var(--surface-app) !important;
-}
-.reminder-fields :deep(.plan-time-select .v-field--focused .v-field__outline) {
-  --v-field-border-opacity: 1;
-}
-.reminder-fields :deep(.plan-time-select .v-field) {
-  border: 0 !important;
-}
-.reminder-fields :deep(.plan-time-select .v-field--focused) {
-  box-shadow: none !important;
-  border: 0 !important;
-}
-.reminder-fields :deep(.plan-time-select .v-field__outline) {
-  color: color-mix(in srgb, var(--ink) 50%, var(--surface-app));
-  --v-field-border-opacity: 1;
-}
-.reminder-fields :deep(.plan-time-select .v-field--focused .v-field__outline) {
-  color: var(--ink) !important;
+
+.activity-interval-field {
+  flex: none;
+  inline-size: 128px;
 }
 
-.activity-timeline {
-  border: 1px solid #eeede7;
-  border-radius: 11px;
-  padding: 20px 22px;
+/* 统一到 36px：清掉 density 带来的上下留白，并让输入容器撑满高度。 */
+.activity-interval-field :deep(.v-field) {
+  --v-input-control-height: var(--size-list-action);
+  --v-input-padding-top: 0px;
+  --v-field-padding-top: 0px;
+  --v-field-padding-bottom: 0px;
+  min-height: var(--size-list-action);
+  block-size: var(--size-list-action);
+  padding-top: 0;
+  border-radius: var(--shape-small);
   background: var(--surface-app);
+  color: var(--ink);
 }
-.activity-day {
-  font-weight: 600;
-  margin-bottom: 12px;
+
+.activity-interval-field :deep(.v-field__outline) {
+  --v-field-border-opacity: 1;
+  color: var(--outline-today);
 }
-.activity-day span {
-  color: #c5c2b9;
-  margin: 0 4px;
+
+/* min-height 必须与控件等高，Vuetify 的 align-items:center 才能把数字和单位垂直居中。 */
+.activity-interval-field :deep(.v-field__input) {
+  min-height: var(--size-list-action);
+  padding-block: 0;
+  align-items: center;
+  color: var(--ink);
+  font-size: var(--text-setting);
 }
-.activity-row {
+
+/* 「分钟」沿用学习计划表单的淡灰辅助色，字号与输入数字一致。 */
+.activity-interval-field :deep(.stacked-number-input .v-text-field__suffix) {
+  color: var(--color-today-muted);
+  font-size: var(--text-setting);
+  opacity: 1;
+}
+
+.activity-interval-field :deep(.v-number-input__control .v-btn) {
+  color: var(--color-today-muted);
+}
+
+.activity-button.v-btn {
+  flex: none;
+  min-inline-size: 96px;
+  block-size: var(--size-list-action);
+  padding-inline: var(--space-4);
+  border-radius: var(--shape-small);
+  font-size: var(--text-setting);
+  font-weight: var(--weight-medium);
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+/* 启停是状态卡里的主动作，比列表内的小按钮略大一号。 */
+.activity-button.activity-start-button.v-btn {
+  min-inline-size: 120px;
+  block-size: 44px;
+  padding-inline: var(--space-5);
+  font-size: var(--text-title);
+}
+
+.activity-primary.v-btn {
+  background: var(--surface-today-button);
+  color: var(--color-today-accent);
+}
+
+.activity-primary.v-btn:enabled:hover {
+  background: var(--surface-action-hover);
+}
+
+.activity-secondary.v-btn {
+  background: var(--surface-learning-action-neutral);
+  color: var(--color-today-muted);
+}
+
+.activity-secondary.v-btn:enabled:hover {
+  background: var(--surface-action-hover);
+}
+
+.activity-primary.v-btn:disabled,
+.activity-secondary.v-btn:disabled {
+  background: var(--surface-learning-action-neutral);
+  color: var(--color-today-muted);
+  opacity: 0.72;
+}
+
+.activity-save-button.v-btn:disabled :deep(.v-btn__overlay) {
+  background: var(--surface-app);
+  opacity: 0.25;
+}
+
+.activity-button.v-btn:enabled:hover:not(:active):not(:focus-visible) :deep(.v-btn__overlay) {
+  opacity: 0;
+}
+
+.activity-save-button.v-btn {
+  flex: none;
+  margin-inline-start: auto;
+}
+
+.activity-records-card {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 260px;
+  padding: var(--space-4) var(--space-6) var(--space-5);
+}
+
+.activity-records-header {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.activity-records-title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.activity-records-title h2 {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-title);
+  font-weight: var(--weight-strong);
+}
+
+.activity-records-count {
+  color: var(--color-today-muted);
+  font-size: var(--text-body);
+}
+
+.activity-records-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-inline-start: auto;
+}
+
+.activity-record-button.v-btn {
+  margin-inline-start: var(--space-2);
+}
+
+.activity-date-trigger.v-btn {
+  block-size: var(--size-list-action);
+  padding-inline: var(--space-3);
+  border-color: var(--outline-today);
+  border-radius: var(--shape-small);
+  background: var(--surface-app);
+  color: var(--color-today-accent);
+  font-size: var(--text-setting);
+  font-weight: var(--weight-medium);
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.activity-date-trigger.v-btn:hover {
+  background: var(--surface-action-hover);
+}
+
+.activity-date-trigger.v-btn:hover:not(:focus-visible) :deep(.v-btn__overlay) {
+  opacity: 0;
+}
+
+.activity-records-list {
+  flex: 1 1 auto;
+  /* 无记录时列表仍保留一定高度，卡片不会塌成标题加一行。 */
+  min-height: 160px;
+  margin-top: var(--space-3);
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.activity-records-list::-webkit-scrollbar {
+  display: none;
+}
+
+.activity-record-row {
+  position: relative;
   display: grid;
+  grid-template-columns: 52px 20px minmax(0, 1fr);
+  align-items: stretch;
+  padding-block: var(--space-3);
 }
-.activity-time {
-  color: #8c8a81;
+
+/* 分隔线只从正文列开始，左侧时间列与中间时间线保持连续不被切断。 */
+.activity-record-row + .activity-record-row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: calc(52px + 20px + var(--space-2));
+  right: 0;
+  height: 1px;
+  background: var(--outline-today);
 }
-.activity-line {
+
+.activity-record-time {
+  color: var(--color-today-muted);
+  font-size: var(--text-body);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.6;
+}
+
+.activity-record-timeline {
   position: relative;
   display: flex;
   justify-content: center;
 }
-.activity-line:before {
+
+/* 上下各越过一行的内边距，使相邻行的时间线连成一条。 */
+.activity-record-timeline::before {
   content: "";
   position: absolute;
-  top: 0;
-  bottom: 0;
+  top: calc(-1 * var(--space-3) - 1px);
+  bottom: calc(-1 * var(--space-3) - 1px);
   width: 1px;
-  background: #eae8e2;
-}
-.activity-line i {
-  position: relative;
-  margin-top: 16px;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #9689e7;
-  outline: 3px solid #eef1ff;
-  z-index: 1;
-}
-.activity-entry {
-  display: flex;
-  align-items: center;
-}
-.activity-entry-icon {
-  border-radius: 8px;
-  display: grid;
-  place-items: center;
-}
-.activity-entry b {
-  font-weight: 500;
-}
-.activity-empty {
-  margin-top: 10px;
-}
-.activity-row {
-  grid-template-columns: 56px 17px 1fr;
-  min-height: 78px;
-}
-.activity-time {
-  font-size: 12px;
-  padding-top: 15px;
-}
-.activity-entry {
-  gap: 12px;
-  padding: 9px 13px;
-}
-.activity-entry-icon {
-  width: 34px;
-  height: 34px;
-}
-.activity-entry b {
-  font-size: 14px;
-}
-.activity-entry small {
-  display: block;
-  color: #aaa89f;
-  font-size: 11px;
-  margin-top: 4px;
-}
-.activity-day {
-  font-size: 15px !important;
-}
-.activity-reminder-card {
-  display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(280px, 0.85fr);
-  gap: 24px;
-  margin-bottom: 22px;
-  padding: 26px 30px;
-  border: 1px solid #dce5ff;
-  border-radius: 16px;
-  background: var(--surface-app);
-}
-.reminder-main {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-}
-.reminder-state {
-  font-size: 12px;
-  font-weight: 650;
-}
-.reminder-main h2 {
-  font-size: 23px;
-  margin: 10px 0 5px;
-}
-.reminder-main p {
-  font-size: 14px;
-  margin: 0 0 20px;
-}
-.reminder-main-button {
-  min-width: 160px;
-  height: 47px;
-  border: 0;
-  border-radius: 10px;
-  background: #2932e1;
-  color: #fff;
-  font-size: 16px;
-  font-weight: 700;
-  box-shadow: 0 6px 16px #2932e135;
-  cursor: pointer;
-}
-.reminder-fields {
-  display: grid;
-  align-content: center;
-  padding: 16px 18px;
-  border: 1px solid #e8edfa;
-  border-radius: 12px;
-  background: var(--surface-app);
-  gap: var(--space-5);
-}
-.reminder-fields label {
-  display: block;
-  font-size: 13px;
-  color: #5b6474;
-  font-weight: 600;
-}
-.reminder-fields select {
-  height: 39px;
-  border: 1px solid #dce3ef;
-  border-radius: 8px;
-  padding: 0 10px;
-  background: var(--surface-card);
-  color: #3d4656;
-  font: inherit;
-}
-.reminder-fields select {
-  min-width: 0;
-  flex: 1;
-}
-.reminder-fields input {
-  height: 39px;
-  border: 1px solid #dce3ef;
-  border-radius: 8px;
-  padding: 0 10px;
-  background: var(--surface-card);
-  color: #3d4656;
-  font: inherit;
-  display: block;
-  width: 100%;
-  margin-top: 7px;
-}
-@media (max-width: 1100px) {
-  .activity-reminder-card {
-    grid-template-columns: 1fr;
-  }
-}
-.activity-reminder-card {
-  border-color: #dce5ff;
-  box-shadow: 0 8px 25px #243b8b0a;
-}
-.reminder-state {
-  color: #5368ce;
-}
-.reminder-main p {
-  color: #68758c;
-}
-.activity-entry-icon {
-  background: #eef1ff;
-  color: var(--activity-accent);
-}
-.activity-skip-rest-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  padding: 11px 0;
-  border-top: 1px solid var(--outline-card);
-}
-.activity-skip-rest-row > div {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-}
-.activity-skip-rest-row strong {
-  font-size: 13px;
-  color: var(--ink);
-}
-.activity-skip-rest-row small {
-  font-size: 12px;
-  line-height: 1.45;
-  color: var(--muted);
-}
-.activity-skip-rest-row :deep(.v-switch) {
-  flex: none;
+  background: var(--outline-today);
 }
 
-.reminder-fields {
-  border-color: color-mix(in srgb, var(--ink) 22%, var(--outline-card));
-  box-shadow: 0 2px 8px color-mix(in srgb, var(--ink) 3%, transparent);
+.activity-record-row:first-child .activity-record-timeline::before {
+  top: 10px;
+}
+
+.activity-record-row:last-child .activity-record-timeline::before {
+  bottom: calc(100% - 10px);
+}
+
+.activity-record-dot {
+  position: relative;
+  z-index: 1;
+  margin-top: 6px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-today-progress);
+  outline: 3px solid var(--surface-app);
+}
+
+.activity-record-content {
+  min-width: 0;
+  padding-inline-start: var(--space-2);
+  color: var(--ink);
+  font-size: var(--text-setting);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.activity-record-empty {
+  margin: var(--space-4) 0 var(--space-2);
+  color: var(--color-today-muted);
+  font-size: var(--text-setting);
+}
+
+@media (max-width: 900px) {
+  .activity-status-actions {
+    gap: var(--space-3);
+  }
 }
 </style>

@@ -6,6 +6,7 @@ defineProps<{ source: string }>();
 
 <template>
   <RecordBadge
+    :tone="source === 'manual' ? 'amber' : 'primary'"
     :icon="source === 'manual' ? 'mdi-pencil-outline' : 'mdi-timer-outline'"
   >
     {{ source === "manual" ? "手动补录" : "计时学习" }}

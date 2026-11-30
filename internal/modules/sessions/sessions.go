@@ -25,6 +25,7 @@ type Session struct {
 	SubjectID        int64   `json:"subjectId"`
 	Subject          string  `json:"subject"`
 	Color            string  `json:"color"`
+	PlanColor        string  `json:"planColor,omitempty"` // 记录绑定的计划版本自定义色。
 	StartAt          string  `json:"startAt"`
 	EndAt            *string `json:"endAt"`
 	PlannedEndAt     *string `json:"plannedEndAt"`
@@ -99,15 +100,8 @@ func addManual(db *persistence.Queries, in ManualInput, now time.Time) (int64, i
 	if modifier != "'localtime'" {
 		day = studycalendar.Day(start)
 	}
-	options, err := subjects.ManualOptions(db, day)
-	if err != nil {
+	if err := validateManualSubject(db, in.SubjectID, day); err != nil {
 		return 0, 0, err
-	}
-	available := slices.ContainsFunc(options, func(item subjects.Subject) bool {
-		return item.ID == in.SubjectID
-	})
-	if !available {
-		return 0, 0, fmt.Errorf("所选学习项目在 %s 不可用于补录", day)
 	}
 	if err := checkRecordOverlap(db, start, end, ""); err != nil {
 		return 0, 0, err
@@ -129,6 +123,17 @@ func addManual(db *persistence.Queries, in ManualInput, now time.Time) (int64, i
 	}
 
 	return id, sec, nil
+}
+
+func validateManualSubject(db *persistence.Queries, subjectID int64, day string) error {
+	options, err := subjects.ManualOptions(db, day)
+	if err != nil {
+		return err
+	}
+	if !slices.ContainsFunc(options, func(item subjects.Subject) bool { return item.ID == subjectID }) {
+		return fmt.Errorf("所选学习项目在 %s 不可用于补录", day)
+	}
+	return nil
 }
 
 func checkPlansRunning(db *persistence.Queries, now time.Time) error {
@@ -331,6 +336,19 @@ func changeTimer(db *persistence.Queries, id, action string, now time.Time) (boo
 	}
 
 	return action == "stop" && seconds >= 600, nil
+}
+
+// UpdateNote 修改已结束且未删除记录的备注。
+func UpdateNote(db *persistence.Queries, id string, note string) error {
+	result, err := db.Exec(`UPDATE sessions SET note=? WHERE id=? AND deleted=0 AND end_at IS NOT NULL`, note, id)
+	if err != nil {
+		return err
+	}
+	count, err := result.RowsAffected()
+	if err == nil && count != 1 {
+		return errors.New("找不到可编辑的学习记录")
+	}
+	return err
 }
 
 // Delete 软删除指定学习记录。

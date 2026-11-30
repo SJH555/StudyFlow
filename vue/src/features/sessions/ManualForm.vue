@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { ref, useId } from "vue";
+import { computed, ref, useId, watch } from "vue";
 import { formatDateChinese } from "../../shared/format";
 import { useSessionsStore } from "../../stores/sessions";
 import { useManualDraft } from "./useManualDraft";
-import { hourOptions, minuteOptions } from "../../shared/constants";
+import { useAppStore } from "../../stores/app";
+import ProjectFilter from "../../shared/ProjectFilter.vue";
+import StudyTimePicker from "../../shared/StudyTimePicker.vue";
 
 const {
   manualDate,
@@ -17,15 +19,28 @@ const {
   manualEndHour,
   manualEndMinute,
   showManual,
-  manualDurationMinutes,
-  manualTimeError,
+  manualNote,
+  editingRecord,
 } = useManualDraft();
 
-const subjectId = useId();
+const panelId = useId();
 const titleId = useId();
 const warningId = useId();
 const dateMenuOpen = ref(false);
+watch(showManual, (open) => {
+  if (!open) dateMenuOpen.value = false;
+});
+const fixedTimer = computed(() => editingRecord.value?.source === "timer");
 const { addManual, confirmManualPlanConflict, chooseManualDate } = useSessionsStore();
+const appStore = useAppStore();
+
+async function pickManualDate(value: unknown) {
+  await chooseManualDate(value);
+  dateMenuOpen.value = false;
+  if (!manualSubjectsLoading.value && !manualSubjects.value.length) {
+    appStore.notifyTop("这天没有可用的学习项目");
+  }
+}
 </script>
 
 <template>
@@ -36,36 +51,39 @@ const { addManual, confirmManualPlanConflict, chooseManualDate } = useSessionsSt
     :aria-labelledby="titleId"
     :aria-describedby="manualPlanConflict ? warningId : undefined"
   >
-    <VCard class="manual-dialog-card" rounded="xl">
-      <VCardTitle :id="titleId" class="subject-form-title">补充学习记录</VCardTitle>
+    <VCard :id="panelId" class="manual-dialog-card study-form" rounded="xl">
+      <VCardTitle :id="titleId" class="plan-dialog-title">{{ editingRecord ? "编辑学习记录" : "补充学习记录" }}</VCardTitle>
       <p v-if="manualPlanConflict" :id="warningId" class="form-effective-notice" role="status">
         {{ manualPlanConflict.message }}
       </p>
       <VCardText class="manual-dialog-content">
-        <div class="manual-dialog-field">
-          <label :for="subjectId">学习项目</label>
-          <VSelect
-            :id="subjectId"
+        <div class="plan-dialog-field">
+          <span>学习项目</span>
+          <ProjectFilter
+            class="manual-project-filter"
             v-model="manualSubject"
-            :items="manualSubjects.map((s) => ({ title: s.name, value: s.id }))"
-            :loading="manualSubjectsLoading"
-            :disabled="manualSubjectsLoading || manualSaving"
-            no-data-text="这天没有可用的学习项目"
-            placeholder="选择学习项目"
-            variant="outlined"
-            density="comfortable"
-            hide-details
+            :options="manualSubjects.map((s) => ({ title: s.name, value: s.id, color: s.color }))"
+            :disabled="manualSubjectsLoading || manualSaving || fixedTimer"
+            :attach="`#${panelId}`"
+            field
+            compact-menu
           />
         </div>
-        <div class="manual-dialog-field">
+        <div class="plan-dialog-field">
           <span>学习日期</span>
-          <VMenu v-model="dateMenuOpen" :close-on-content-click="false">
+          <VMenu
+            v-model="dateMenuOpen"
+            :attach="`#${panelId}`"
+            location="bottom start"
+            :offset="6"
+            :close-on-content-click="false"
+          >
             <template #activator="{ props: menuProps }">
               <VBtn
                 v-bind="menuProps"
                 class="manual-date-trigger"
                 :aria-label="`学习日期，${formatDateChinese(manualDate)}`"
-                :disabled="manualSaving"
+                :disabled="manualSaving || fixedTimer"
                 variant="outlined"
                 prepend-icon="mdi-calendar-month-outline"
                 append-icon="mdi-chevron-down"
@@ -73,90 +91,61 @@ const { addManual, confirmManualPlanConflict, chooseManualDate } = useSessionsSt
             </template>
             <VDatePicker
               :model-value="manualDate"
-              color="primary"
-              width="320"
+              color="var(--color-today-progress)"
+              width="360"
               hide-title
               hide-header
-              @update:model-value="chooseManualDate($event); dateMenuOpen = false"
+              @update:model-value="pickManualDate"
             />
           </VMenu>
         </div>
-        <div class="manual-dialog-field">
-          <span>开始时间</span>
-          <div class="plan-time-select">
-            <VSelect
-              v-model="manualStartHour"
-              :disabled="manualSaving"
-              :items="hourOptions"
-              aria-label="补充记录开始小时"
-              variant="outlined"
-              density="comfortable"
-              hide-details
-            /><span>:</span
-            ><VSelect
-              v-model="manualStartMinute"
-              :disabled="manualSaving"
-              :items="minuteOptions"
-              aria-label="补充记录开始分钟"
-              variant="outlined"
-              density="comfortable"
-              hide-details
-            />
+        <div class="manual-time-row">
+          <div class="plan-dialog-field">
+            <span>开始时间</span>
+            <StudyTimePicker v-model:hour="manualStartHour" v-model:minute="manualStartMinute" label="开始时间" :disabled="manualSaving" />
+          </div>
+          <div class="plan-dialog-field">
+            <span>结束时间</span>
+            <StudyTimePicker v-model:hour="manualEndHour" v-model:minute="manualEndMinute" label="结束时间" :disabled="manualSaving" />
           </div>
         </div>
-        <div class="manual-dialog-field">
-          <span>结束时间</span>
-          <div class="plan-time-select">
-            <VSelect
-              v-model="manualEndHour"
-              :disabled="manualSaving"
-              :items="hourOptions"
-              aria-label="补充记录结束小时"
-              variant="outlined"
-              density="comfortable"
-              hide-details
-            /><span>:</span
-            ><VSelect
-              v-model="manualEndMinute"
-              :disabled="manualSaving"
-              :items="minuteOptions"
-              aria-label="补充记录结束分钟"
-              variant="outlined"
-              density="comfortable"
-              hide-details
-            />
-          </div>
-        </div>
-        <div class="manual-duration-hint">
-          学习时长 {{ Math.max(0, manualDurationMinutes) }} 分钟
-          <p v-if="manualTimeError" class="manual-time-error" role="alert">
-            {{ manualTimeError }}
-          </p>
+        <div class="plan-dialog-field manual-note-field">
+          <span>备注 <small>（最多 100 字）</small></span>
+          <VTextarea
+            v-model="manualNote"
+            aria-label="备注（最多 100 字）"
+            placeholder="记录这次学习的内容"
+            variant="outlined"
+            density="comfortable"
+            rows="5"
+            maxlength="100"
+            hide-details
+            :disabled="manualSaving"
+          />
+          <small class="manual-note-count">{{ Array.from(manualNote).length }} / 100</small>
         </div>
       </VCardText>
       <div class="subject-form-actions">
-        <VBtn variant="text" rounded="lg" :disabled="manualSaving" @click="showManual = false">
+        <VBtn class="manual-cancel dialog-action-secondary" variant="outlined" rounded="lg" :disabled="manualSaving" @click="showManual = false">
           取消
         </VBtn>
         <VBtn
           v-if="manualPlanConflict"
-          variant="elevated"
-          color="background"
-          elevation="1"
+          class="study-form-primary"
+          variant="flat"
           rounded="lg"
           :disabled="manualSaving"
           :loading="manualSaving"
           @click="confirmManualPlanConflict"
-        >仍然补录</VBtn>
+        >{{ editingRecord ? "仍然保存" : "仍然补录" }}</VBtn>
         <VBtn
           v-else
-          variant="elevated"
-          color="background"
-          elevation="1"
+          class="study-form-primary"
+          variant="flat"
           rounded="lg"
           prepend-icon="mdi-content-save-outline"
           :loading="manualSaving"
-          :disabled="manualSaving || manualSubjectsLoading || !manualSubjects.length || !manualSubject || !!manualTimeError"
+          :disabled="manualSaving"
           @click="addManual"
           >保存记录</VBtn
         >
@@ -166,58 +155,73 @@ const { addManual, confirmManualPlanConflict, chooseManualDate } = useSessionsSt
 </template>
 
 <style scoped>
-.manual-duration-hint {
-  color: var(--muted);
-  font-size: 12px;
+.manual-dialog-card.v-card {
+  background: var(--surface-app);
+  color: var(--ink);
+  border: 1px solid var(--outline-today);
 }
-.manual-time-error {
-  color: rgb(var(--v-theme-error));
-  margin: 6px 0 0;
+
+.manual-dialog-content {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-6) var(--space-2);
 }
+
+.manual-time-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
 .manual-date-trigger.v-btn {
-  width: 100%;
-  height: 48px;
-  grid-template-columns: max-content minmax(0, 1fr) max-content;
-  padding-inline: 16px;
-  border-color: rgba(var(--v-theme-on-surface), 0.38);
-  border-radius: 10px;
-  font-size: 14px;
+  inline-size: min(360px, 100%);
+  block-size: var(--size-field);
+  grid-template-columns: 1fr auto 1fr;
+  padding-inline: var(--space-4);
+  border-color: var(--outline-today);
+  border-radius: var(--shape-small);
+  background: var(--surface-app);
+  color: var(--color-today-accent);
+  font-size: var(--text-setting);
   font-weight: 400;
   letter-spacing: normal;
 }
 
 .manual-date-trigger :deep(.v-btn__content) {
-  justify-content: flex-start;
-}
-.manual-dialog-field .plan-time-select {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.manual-dialog-card > .subject-form-actions {
-  margin-top: 10px;
+  justify-content: center;
 }
 
-.manual-dialog-card {
-  display: flex;
-  flex-direction: column;
-  background: var(--surface-card);
+.manual-date-trigger :deep(.v-btn__prepend) {
+  justify-self: start;
+}
+
+.manual-date-trigger :deep(.v-btn__append) {
+  justify-self: end;
+}
+
+.manual-project-filter :deep(.plan-project-field.v-btn) {
+  inline-size: min(360px, 100%);
+  font-size: var(--text-setting);
+}
+
+.manual-note-count {
+  text-align: end;
+}
+
+.manual-note-field small,
+.manual-note-field :deep(textarea::placeholder) {
+  color: var(--color-today-muted);
+  font-size: var(--text-small);
+  font-weight: 400;
+  opacity: 1;
+}
+
+.manual-dialog-card > .subject-form-actions {
+  flex: none;
+}
+
+.manual-cancel.v-btn {
+  border-color: var(--outline-today);
   color: var(--ink);
-}
-.manual-dialog-content {
-  display: grid;
-  gap: 16px;
-  padding: 12px 24px 8px;
-}
-.manual-dialog-field {
-  display: grid;
-  gap: 8px;
-  color: var(--ink);
-  font-size: 14px;
-  font-weight: 600;
-}
-.manual-dialog-content :deep(.v-field) {
-  border-radius: 10px;
-  background: var(--surface-card);
 }
 </style>

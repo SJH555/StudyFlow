@@ -160,6 +160,19 @@ func TestScheduleHistoryKeepsTodayAndRunningBreakAfterRestart(t *testing.T) {
 		if len(managed) != 0 {
 			t.Fatalf("删除生效后计划应移出列表: %+v", managed)
 		}
+		if err := plans.UndoDelete(db, planID, planDay.AddDate(0, 0, 1)); err == nil {
+			t.Fatal("删除生效后不应允许撤销")
+		}
+		if err := plans.UndoDelete(db, planID, planDay); err != nil {
+			t.Fatal(err)
+		}
+		restored, err := plans.HistoryVersions(db, planID)
+		if err != nil || len(restored) < 2 || restored[0].Status != plans.Stopped || restored[1].Status != plans.Deleted {
+			t.Fatalf("撤销删除没有恢复原来的待停用版本: %+v, %v", restored, err)
+		}
+		if err := plans.ChangeStatus(db, planID, plans.Deleted, planDay); err != nil {
+			return err
+		}
 		recreated, err := plans.SaveVersion(db, before[0], true, planDay)
 		if err != nil {
 			return err
@@ -188,6 +201,148 @@ func TestScheduleHistoryKeepsTodayAndRunningBreakAfterRestart(t *testing.T) {
 		}
 		if len(rows) != 1 || rows[0].PlanID == nil || *rows[0].PlanID != planID || rows[0].Subject != "数学" {
 			t.Fatalf("删除和重建改变了原学习记录: %+v", rows)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestScheduleHistoryUndoesPendingSubjectDeletion(t *testing.T) {
+	_, app, _ := prepareUpgradeFixture(t, false)
+	defer app.Close()
+	now := time.Now().In(studycalendar.Location)
+	tomorrow := studycalendar.Tomorrow(now)
+	err := app.database.WithAccess(context.Background(), func(a *persistence.Access) error {
+		db := a.Queries(context.Background())
+		subject, err := subjects.SaveVersion(db, subjects.Subject{Name: "数学"}, true, now)
+		if err != nil {
+			return err
+		}
+		original, err := plans.SaveVersion(db, plans.Plan{
+			SubjectID: subject.ID, StartTime: "11:00", Duration: 60, Weekdays: "0,1,2,3,4,5,6",
+		}, true, now)
+		if err != nil {
+			return err
+		}
+		subject.Name = "高等数学"
+		if _, err := subjects.SaveVersion(db, subject, false, now); err != nil {
+			return err
+		}
+		id := strconv.FormatInt(subject.ID, 10)
+		if err := subjects.DeleteVersion(db, id, now); err != nil {
+			return err
+		}
+		if err := subjects.UndoDelete(db, subject.ID, now.AddDate(0, 0, 1)); err == nil {
+			t.Fatal("删除生效后仍可撤销")
+		}
+		other, err := subjects.SaveVersion(db, subjects.Subject{Name: "英语"}, true, now)
+		if err != nil {
+			return err
+		}
+		competing := original
+		competing.SubjectID = other.ID
+		competing, err = plans.SaveVersion(db, competing, true, now)
+		if err != nil {
+			return err
+		}
+		if err := subjects.UndoDelete(db, subject.ID, now); err == nil {
+			t.Fatal("时段冲突时不应撤销删除")
+		}
+		active, err := plans.AsOf(db, tomorrow)
+		if err != nil || len(active) != 1 || active[0].SubjectID != other.ID {
+			t.Fatalf("撤销失败后仍应保留删除状态: %+v, %v", active, err)
+		}
+		if err := plans.ChangeStatus(db, competing.ID, plans.Deleted, now); err != nil {
+			return err
+		}
+		if err := subjects.UndoDelete(db, subject.ID, now); err != nil {
+			return err
+		}
+		active, err = plans.AsOf(db, tomorrow)
+		if err != nil || len(active) != 1 || active[0].ID != original.ID || active[0].Subject != "高等数学" {
+			t.Fatalf("没有恢复删除前的项目名称和关联计划: %+v, %v", active, err)
+		}
+		subject.Archived = true
+		if _, err := subjects.SaveVersion(db, subject, false, now); err != nil {
+			return err
+		}
+		if err := subjects.DeleteVersion(db, id, now); err != nil {
+			return err
+		}
+		if err := subjects.UndoDelete(db, subject.ID, now); err != nil {
+			return err
+		}
+		stopped, err := subjects.AsOf(db, tomorrow, true, false)
+		if err != nil {
+			return err
+		}
+		for _, item := range stopped {
+			if item.ID == subject.ID && item.Archived {
+				return nil
+			}
+		}
+		t.Fatalf("没有恢复删除前的停用状态: %+v", stopped)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestScheduleHistoryUndoSubjectDeletionDistinguishesExistingNames(t *testing.T) {
+	_, app, _ := prepareUpgradeFixture(t, false)
+	defer app.Close()
+	now := time.Now().In(studycalendar.Location)
+	tomorrow := studycalendar.Tomorrow(now)
+	err := app.database.WithAccess(context.Background(), func(a *persistence.Access) error {
+		db := a.Queries(context.Background())
+		subject, err := subjects.SaveVersion(db, subjects.Subject{Name: "大学物理复习"}, true, now)
+		if err != nil {
+			return err
+		}
+		// 模拟升级数据中删除前就已共存的同名项目。
+		_, err = db.Exec(`INSERT INTO subject_versions(subject_id,effective_day,name,color,sort_order,created_at,status)
+			SELECT subject_id+1,effective_day,name,color,sort_order,created_at,status
+			FROM subject_versions WHERE subject_id=?`, subject.ID)
+		if err != nil {
+			return err
+		}
+		id := strconv.FormatInt(subject.ID, 10)
+		if err := subjects.DeleteVersion(db, id, now); err != nil {
+			return err
+		}
+		if err := subjects.UndoDelete(db, subject.ID, now); err != nil {
+			t.Fatalf("删除前已存在的重名不应阻止撤销: %v", err)
+		}
+
+		unique, err := subjects.SaveVersion(db, subjects.Subject{Name: "英语"}, true, now)
+		if err != nil {
+			return err
+		}
+		replacement, err := subjects.SaveVersion(db, subjects.Subject{Name: "日语"}, true, now)
+		if err != nil {
+			return err
+		}
+		if err := subjects.DeleteVersion(db, strconv.FormatInt(unique.ID, 10), now); err != nil {
+			return err
+		}
+		replacement.Name = unique.Name
+		if _, err := subjects.SaveVersion(db, replacement, false, now); err != nil {
+			return err
+		}
+		if err := subjects.UndoDelete(db, unique.ID, now); err == nil {
+			t.Fatal("删除后出现的新重名应阻止撤销")
+		}
+		active, err := subjects.AsOf(db, tomorrow, false, false)
+		if err != nil {
+			return err
+		}
+		for _, item := range active {
+			if item.ID == unique.ID {
+				t.Fatal("撤销失败后待删除项目重新出现")
+			}
 		}
 		return nil
 	})
@@ -279,6 +434,30 @@ func TestScheduleHistoryCancelsPendingStopAndReenablesNextDay(t *testing.T) {
 		}
 		if len(managed) != 1 || managed[0].ManagedActive || managed[0].Active || managed[0].PendingStatus {
 			t.Fatalf("撤销启用后应保持停用并清除待启用状态: %+v", managed)
+		}
+		if err := plans.ChangeStatus(db, original.ID, plans.Deleted, stoppedDay); err != nil {
+			return err
+		}
+		managed, err = plans.Management(db, stoppedDay)
+		if err != nil {
+			return err
+		}
+		if len(managed) != 1 || managed[0].ManagedActive || managed[0].PendingLabel != "明日起删除" {
+			t.Fatalf("停用计划的待删除状态应留在原列表: %+v", managed)
+		}
+		if err := plans.UndoDelete(db, original.ID, stoppedDay); err != nil {
+			return err
+		}
+		restored, err := plans.Management(db, stoppedDay)
+		if err != nil || len(restored) != 1 || restored[0].Status != plans.Stopped || restored[0].PendingStatus {
+			t.Fatalf("撤销删除应恢复已停用状态: %+v, %v", restored, err)
+		}
+		historical, err := plans.AsOf(db, studycalendar.Day(day))
+		if err != nil {
+			return err
+		}
+		if len(historical) != 1 || historical[0].VersionID != original.VersionID {
+			t.Fatalf("删除停用计划改动了历史版本: %+v", historical)
 		}
 		return nil
 	})

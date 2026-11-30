@@ -5,19 +5,29 @@ import type { Goal } from "./types";
 import { formatDateChinese, formatRemainingDays } from "../../shared/format";
 import { useAppStore } from "../../stores/app";
 import { useGoalsStore } from "../../stores/goals";
-import ListActionButton from "../../shared/ListActionButton.vue";
 import SummaryCard from "../../shared/SummaryCard.vue";
+import RowActionsMenu from "../../shared/RowActionsMenu.vue";
+import DirectorySwitch from "../../shared/DirectorySwitch.vue";
 import GoalDialog from "./GoalDialog.vue";
 
 const appStore = useAppStore();
 const goalsStore = useGoalsStore();
-const { activeGoals, acceptedGoals, dueSoonCount } = storeToRefs(goalsStore);
+const { activeGoals, acceptedGoals, dueSoonCount, overdueCount } = storeToRefs(goalsStore);
 const showAccepted = ref(false);
+// 复用学习项目/学习计划的目录切换；布尔状态映射为字符串，不传 count 就不显示数字。
+const goalTab = computed<"active" | "accepted">({
+  get: () => (showAccepted.value ? "accepted" : "active"),
+  set: (value) => {
+    showAccepted.value = value === "accepted";
+  },
+});
 const sortOrder = ref<"deadline" | "created">("deadline");
 const editorOpen = ref(false);
 const selectedGoal = ref<Goal | null>(null);
 const deleteTarget = ref<Goal | null>(null);
 const acceptTarget = ref<Goal | null>(null);
+const detailGoal = ref<Goal | null>(null);
+const showDetail = ref(false);
 const acceptDialogOpen = computed({
   get: () => acceptTarget.value !== null,
   set: (open: boolean) => {
@@ -42,19 +52,36 @@ function openEditor(goal: Goal | null = null) {
   selectedGoal.value = goal;
   editorOpen.value = true;
 }
+defineExpose({ openEditor });
 
-function countdownColor(goal: Goal) {
-  const tone = goalsStore.countdownTone(goal);
-  return tone === "overdue" ? "error" : tone === "soon" ? "warning" : "var(--goal-upcoming-color)";
+// 双击查看长标题与完整备注，避免卡片列宽截断内容；按钮上的双击交给按钮自己。
+function onCardDblClick(goal: Goal, event: MouseEvent) {
+  if (event.target instanceof HTMLElement && event.target.closest("button")) return;
+  openDetail(goal);
+}
+
+function openDetail(goal: Goal) {
+  detailGoal.value = goal;
+  showDetail.value = true;
+}
+
+// 卡片日期列只显示月日，补零后单号日期也能保持对齐。
+function shortDay(day: string) {
+  const [, month, date] = day.split("-");
+  return `${month}月${date}日`;
 }
 
 function goalStateClass(goal: Goal) {
-  if (goal.accepted)
-    return goal.completed ? "goal-state-completed" : "goal-state-not-completed";
+  if (goal.accepted) return "goal-state-accepted";
   const tone = goalsStore.countdownTone(goal);
   if (tone === "overdue") return "goal-state-overdue";
   if (tone === "soon") return "goal-state-soon";
-  return "goal-state-upcoming";
+  return "goal-state-active";
+}
+
+function statusText(goal: Goal) {
+  if (goal.accepted) return goal.completed ? "已完成" : "未完成";
+  return formatRemainingDays(goalsStore.daysRemaining(goal.deadline));
 }
 
 async function setCompleted(goal: Goal, completed: boolean) {
@@ -87,25 +114,7 @@ async function removeGoal() {
 </script>
 
 <template>
-  <VCard
-    tag="section"
-    variant="flat"
-    class="goals-page"
-    aria-labelledby="goals-title"
-  >
-    <div class="goals-page-heading">
-      <h2 id="goals-title">阶段目标</h2>
-      <VBtn
-        color="primary"
-        variant="tonal"
-        prepend-icon="mdi-plus"
-        rounded="lg"
-        @click="openEditor()"
-      >
-        新建目标
-      </VBtn>
-    </div>
-
+  <div class="goals-page">
     <div class="goals-summary" aria-label="目标概况">
       <SummaryCard label="进行中的目标" icon="mdi-check" tone="primary">{{
         activeGoals.length
@@ -116,161 +125,100 @@ async function removeGoal() {
       <SummaryCard label="已验收" icon="mdi-check" tone="success">{{
         acceptedGoals.length
       }}</SummaryCard>
+      <SummaryCard label="已逾期" icon="mdi-alert-circle-outline" tone="danger">{{
+        overdueCount
+      }}</SummaryCard>
     </div>
 
-    <VCard
-      tag="section"
-      variant="flat"
-      class="goals-current-panel"
-      aria-labelledby="current-goals-title"
-    >
+    <section class="goals-current-panel" aria-label="目标列表">
       <div class="goals-list-heading">
-        <h3 id="current-goals-title">
-          {{ showAccepted ? "已验收目标" : "当前目标" }}
-        </h3>
-        <div class="goals-list-controls">
-          <VMenu
-            location="bottom start"
-            :width="180"
-            :min-width="180"
-            :max-width="180"
-          >
-            <template #activator="{ props }">
-              <VBtn
-                v-bind="props"
-                class="goals-sort-button"
-                variant="tonal"
-                color="primary"
-                rounded="lg"
-                size="small"
-                prepend-icon="mdi-sort"
-                append-icon="mdi-chevron-down"
-                :aria-label="`目标排序：${sortOrder === 'deadline' ? '截止日期近到远' : '创建日期新到旧'}`"
-              >
-                {{ sortOrder === "deadline" ? "截止优先" : "新建优先" }}
-              </VBtn>
-            </template>
-            <VList
-              class="goals-sort-menu"
-              density="compact"
-              rounded="lg"
-              aria-label="目标排序方式"
-            >
-              <VListItem
-                title="截止日期：近到远"
-                :active="sortOrder === 'deadline'"
-                color="primary"
-                rounded="lg"
-                @click="sortOrder = 'deadline'"
-              />
-              <VListItem
-                title="创建日期：新到旧"
-                :active="sortOrder === 'created'"
-                color="primary"
-                rounded="lg"
-                @click="sortOrder = 'created'"
-              />
-            </VList>
-          </VMenu>
-          <VBtnToggle
-            v-model="showAccepted"
-            mandatory
-            color="primary"
-            variant="tonal"
-            density="compact"
-            aria-label="目标状态"
-          >
-            <VBtn :value="false">进行中</VBtn>
-            <VBtn :value="true">已验收</VBtn>
-          </VBtnToggle>
-        </div>
+        <DirectorySwitch
+          v-model="goalTab"
+          class="goals-state-switch"
+          label="目标状态"
+          :options="[
+            { value: 'active', label: '进行中' },
+            { value: 'accepted', label: '已验收' },
+          ]"
+        />
+        <RowActionsMenu
+          trigger-id="goals-sort-menu"
+          :label="`目标排序：${sortOrder === 'deadline' ? '截止日期近到远' : '创建日期新到旧'}`"
+          :trigger-text="sortOrder === 'deadline' ? '截止优先' : '新建优先'"
+          :model-value="sortOrder"
+          :choices="[
+            { value: 'deadline', title: '截止日期：近到远', icon: 'mdi-calendar-clock-outline' },
+            { value: 'created', title: '创建日期：新到旧', icon: 'mdi-clock-outline' },
+          ]"
+          @select="sortOrder = $event === 'created' ? 'created' : 'deadline'"
+        />
       </div>
 
-      <small v-if="!showAccepted" class="goals-home-hint"
-        >首页只展示截止日期最近的目标</small
-      >
-
       <div v-if="visibleGoals.length" class="goals-list">
-        <VCard
-          tag="article"
-          variant="flat"
+        <article
           v-for="goal in visibleGoals"
           :key="goal.id"
           class="goal-card"
           :class="goalStateClass(goal)"
+          role="group"
+          :aria-label="goal.title"
+          aria-keyshortcuts="Enter"
+          tabindex="0"
+          @dblclick="onCardDblClick(goal, $event)"
+          @keydown.enter.self.prevent="!$event.repeat && openDetail(goal)"
         >
+          <div class="goal-date-column">
+            <strong>{{ shortDay(goal.deadline) }}</strong>
+            <span class="goal-status">{{ statusText(goal) }}</span>
+          </div>
           <div class="goal-card-copy">
             <h4>{{ goal.title }}</h4>
             <p v-if="goal.note">{{ goal.note }}</p>
-            <span class="goal-deadline"
-              >截止日期　{{ formatDateChinese(goal.deadline) }}</span
-            >
-            <span class="goal-deadline"
-              >制定日期　{{
-                formatDateChinese(goalsStore.createdDate(goal))
-              }}</span
-            >
+            <span class="goal-created">制定于 {{ shortDay(goalsStore.createdDate(goal)) }}</span>
           </div>
           <div class="goal-card-actions">
-            <VChip
-              size="small"
-              label
-              variant="tonal"
-              :class="goalStateClass(goal)"
-              :color="
-                goal.accepted
-                  ? goal.completed
-                    ? 'success'
-                    : 'error'
-                  : countdownColor(goal)
-              "
-            >
-              {{
-                goal.accepted
-                  ? goal.completed
-                    ? "已完成"
-                    : "未完成"
-                  : formatRemainingDays(goalsStore.daysRemaining(goal.deadline))
-              }}
-            </VChip>
-            <ListActionButton
+            <VBtn
               v-if="!goal.accepted"
-              action="accept"
+              class="goal-accept"
+              variant="flat"
+              rounded="lg"
+              :aria-label="`验收 ${goal.title}`"
               @click="acceptTarget = goal"
+              @dblclick.stop
+            >验收</VBtn>
+            <VBtn
+              class="goal-edit"
+              variant="outlined"
+              rounded="lg"
+              :aria-label="`编辑 ${goal.title}`"
+              @click="openEditor(goal)"
+              @dblclick.stop
+            >编辑</VBtn>
+            <RowActionsMenu
+              :trigger-id="`goal-menu-${goal.id}`"
+              :label="`${goal.title} 的更多操作`"
+              :primary-icon="goal.accepted ? 'mdi-undo' : undefined"
+              :primary-label="goal.accepted ? '重新开启' : undefined"
+              danger-icon="mdi-delete-outline"
+              danger-label="删除"
+              @primary="setCompleted(goal, false)"
+              @danger="deleteTarget = goal"
             />
-            <ListActionButton action="edit" @click="openEditor(goal)" />
-            <ListActionButton
-              v-if="goal.accepted"
-              action="reopen"
-              @click="setCompleted(goal, false)"
-            />
-            <ListActionButton action="delete" @click="deleteTarget = goal" />
           </div>
-        </VCard>
+        </article>
       </div>
       <div v-else class="goals-empty">
-        <VIcon
-          :icon="showAccepted ? 'mdi-check-circle-outline' : 'mdi-flag-outline'"
-        />
-        <strong>{{
-          showAccepted ? "还没有已验收的目标" : "还没有阶段目标"
-        }}</strong>
+        <VIcon :icon="showAccepted ? 'mdi-check-circle-outline' : 'mdi-flag-outline'" />
+        <strong>{{ showAccepted ? "还没有已验收的目标" : "还没有阶段目标" }}</strong>
         <span>{{
-          showAccepted
-            ? "验收目标后会收录在这里。"
-            : "添加一个目标，给近期学习设定清晰方向。"
+          showAccepted ? "验收目标后会收录在这里。" : "添加一个目标，给近期学习设定清晰方向。"
         }}</span>
-        <VBtn
-          v-if="!showAccepted"
-          variant="tonal"
-          color="primary"
-          @click="openEditor()"
-        >
+        <VBtn v-if="!showAccepted" variant="tonal" color="primary" @click="openEditor()">
           新建目标
         </VBtn>
       </div>
-    </VCard>
-  </VCard>
+    </section>
+  </div>
 
   <GoalDialog v-model="editorOpen" :goal="selectedGoal" />
 
@@ -281,18 +229,10 @@ async function removeGoal() {
         ><p>“{{ acceptTarget?.title }}”</p></VCardText
       >
       <div class="subject-form-actions plan-confirm-actions">
-        <VBtn
-          variant="tonal"
-          color="error"
-          rounded="lg"
-          @click="acceptResult(false)"
+        <VBtn variant="tonal" color="error" rounded="lg" @click="acceptResult(false)"
           >否</VBtn
         >
-        <VBtn
-          variant="tonal"
-          color="success"
-          rounded="lg"
-          @click="acceptResult(true)"
+        <VBtn variant="tonal" color="success" rounded="lg" @click="acceptResult(true)"
           >是</VBtn
         >
       </div>
@@ -315,170 +255,147 @@ async function removeGoal() {
       </div>
     </VCard>
   </VDialog>
+
+  <VDialog v-model="showDetail" max-width="520" aria-label="目标详情">
+    <VCard class="goal-detail-dialog" rounded="xl">
+      <VCardTitle class="goal-detail-title">目标详情</VCardTitle>
+      <VCardText class="goal-detail-content">
+        <h3>{{ detailGoal?.title }}</h3>
+        <p v-if="detailGoal?.note" class="goal-detail-note">{{ detailGoal.note }}</p>
+        <dl class="goal-detail-meta">
+          <div>
+            <dt>截止日期</dt>
+            <dd>{{ detailGoal ? formatDateChinese(detailGoal.deadline) : "" }}</dd>
+          </div>
+          <div>
+            <dt>制定于</dt>
+            <dd>{{ detailGoal ? formatDateChinese(goalsStore.createdDate(detailGoal)) : "" }}</dd>
+          </div>
+          <div>
+            <dt>状态</dt>
+            <dd>{{ detailGoal ? statusText(detailGoal) : "" }}</dd>
+          </div>
+        </dl>
+      </VCardText>
+      <div class="goal-detail-actions">
+        <VBtn
+          class="goal-detail-close"
+          variant="flat"
+          rounded="lg"
+          @click="showDetail = false"
+        >关闭</VBtn>
+      </div>
+    </VCard>
+  </VDialog>
 </template>
 
 <style scoped>
 .goals-page {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   gap: var(--space-5);
   min-inline-size: 0;
   min-block-size: 0;
-  max-block-size: 100%;
-  padding: var(--space-6);
-  overflow: clip;
-  container: goals-page / inline-size;
-  border: 1px solid var(--outline-card);
-  border-radius: var(--shape-large);
-  background: var(--surface-app);
-  box-shadow: var(--elevation-panel);
-}
-
-.goals-page > * {
-  flex: none;
-}
-
-.goals-page-heading,
-.goals-list-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-}
-
-.goals-page-heading h2,
-.goals-list-heading h3 {
-  margin: 0;
-  color: var(--ink);
-  font-weight: var(--weight-strong);
-}
-
-.goals-page-heading h2 {
-  font-size: var(--text-heading);
-}
-
-.goals-list-heading h3 {
-  font-size: var(--text-title);
+  background: transparent;
 }
 
 .goals-summary {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.goals-current-panel {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-inline-size: 0;
+  min-block-size: 0;
+  padding: var(--space-4) var(--space-5) var(--space-5);
+  border: 1px solid var(--outline-today);
+  border-radius: var(--shape-medium);
+  background: var(--surface-app);
+  box-shadow: var(--elevation-today-card);
+}
+
+.goals-list-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: var(--space-3);
 }
 
-.goals-current-panel.v-card,
-.goal-card.v-card {
-  border: 1px solid var(--outline-card);
-  border-radius: var(--shape-medium);
-  background: var(--surface-app);
-  box-shadow: var(--elevation-item);
-}
-
-.goals-current-panel.v-card {
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 auto;
-  gap: var(--space-4);
-  min-block-size: 0;
-  padding: var(--space-5);
-  overflow: clip;
-}
-
-.goals-list-heading .v-btn-toggle {
-  border: 1px solid var(--outline-card);
-  border-radius: var(--shape-small);
-}
-
-.goals-list-controls {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--space-2);
-  max-inline-size: 100%;
-}
-
-.goals-sort-button.v-btn {
-  inline-size: 180px;
-  max-inline-size: 100%;
-  justify-content: space-between;
-  min-width: 0;
-  text-transform: none;
-  letter-spacing: 0;
-}
-
-:global(.goals-sort-menu.v-list) {
-  inline-size: 100%;
-  max-inline-size: 100%;
-}
-
-:global(.goals-sort-menu .v-list-item-title) {
-  text-align: left;
-  font-size: var(--text-body);
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.goals-home-hint {
-  color: var(--muted);
-  font-size: var(--text-small);
-}
-
-.goals-current-panel > .goals-list-heading {
-  flex: none;
-}
-
-.goals-list-heading .v-btn {
-  padding-inline: var(--space-3);
-  font-size: var(--text-small);
+/* 复用学习项目的目录切换，只去掉组件自带的下外边距。 */
+.goals-list-heading .goals-state-switch {
+  margin-block-end: 0;
 }
 
 .goals-list {
   display: flex;
   flex-direction: column;
-  flex: 1 1 auto;
-  gap: var(--space-3);
+  gap: 11px;
   min-block-size: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
+  scrollbar-width: none;
 }
 
-.goal-card.v-card {
-  --goal-accent: var(--goal-upcoming-color);
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
+.goals-list::-webkit-scrollbar {
+  display: none;
+}
+
+.goal-card {
+  --goal-accent: var(--color-today-accent);
+  --goal-status-color: var(--color-today-accent);
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr) auto;
+  align-items: start;
   gap: var(--space-4);
   padding: var(--space-4) var(--space-5);
-  min-inline-size: 0;
-  border-inline-start: var(--space-1) solid var(--goal-accent);
+  border: 1px solid var(--outline-today);
+  border-inline-start: 3px solid var(--goal-accent);
+  border-radius: var(--shape-medium);
+  background: var(--surface-app);
 }
 
 .goal-card.goal-state-soon {
-  --goal-accent: rgb(var(--v-theme-warning));
+  --goal-accent: rgb(var(--v-theme-on-directory-status));
+  --goal-status-color: rgb(var(--v-theme-on-directory-status));
 }
 
 .goal-card.goal-state-overdue {
-  --goal-accent: rgb(var(--v-theme-error));
+  --goal-accent: var(--color-finish-confirm);
+  --goal-status-color: var(--color-finish-confirm);
 }
 
-.goal-card.goal-state-completed {
+.goal-card.goal-state-accepted {
   --goal-accent: rgb(var(--v-theme-success));
+  --goal-status-color: rgb(var(--v-theme-success));
 }
 
-.goal-card.goal-state-not-completed {
-  --goal-accent: rgb(var(--v-theme-error));
+.goal-date-column {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.goal-date-column strong {
+  color: var(--ink);
+  font-size: var(--text-title);
+  font-weight: var(--weight-strong);
+  white-space: nowrap;
+}
+
+.goal-status {
+  color: var(--goal-status-color);
+  font-size: var(--text-body);
+  white-space: nowrap;
 }
 
 .goal-card-copy {
   display: grid;
   gap: var(--space-2);
-  flex: 1 1 200px;
   min-inline-size: 0;
   overflow-wrap: anywhere;
 }
@@ -488,32 +405,57 @@ async function removeGoal() {
   color: var(--ink);
   font-size: var(--text-title);
   font-weight: var(--weight-strong);
+  line-height: 1.45;
 }
 
 .goal-card-copy p {
   margin: 0;
-  color: var(--muted);
-  font-size: var(--text-small);
-  line-height: 1.45;
+  color: var(--color-today-muted);
+  font-size: var(--text-setting);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 
-.goal-deadline {
-  color: var(--muted);
-  font-size: var(--text-caption);
+.goal-created {
+  color: var(--color-today-muted);
+  font-size: var(--text-small);
 }
 
 .goal-card-actions {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  flex-wrap: wrap;
   gap: var(--space-2);
-  max-inline-size: 100%;
 }
 
-.goal-card-actions .v-chip {
+.goal-accept.v-btn,
+.goal-edit.v-btn {
+  min-inline-size: 64px;
+  block-size: var(--size-list-action);
   border-radius: var(--shape-small);
+  font-size: var(--text-setting);
   font-weight: var(--weight-medium);
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.goal-accept.v-btn {
+  background: var(--surface-today-button);
+  color: var(--color-today-accent);
+}
+
+.goal-accept.v-btn:hover {
+  background: var(--surface-action-hover);
+}
+
+.goal-edit.v-btn {
+  border-color: var(--outline-today);
+  background: var(--surface-app);
+  color: var(--ink);
+}
+
+.goal-accept.v-btn:hover :deep(.v-btn__overlay),
+.goal-edit.v-btn:hover :deep(.v-btn__overlay) {
+  opacity: 0;
 }
 
 .goals-empty {
@@ -521,15 +463,14 @@ async function removeGoal() {
   justify-items: center;
   align-content: center;
   gap: var(--space-2);
-  min-block-size: 220px;
+  min-block-size: 200px;
   padding: var(--space-5);
   text-align: center;
-  color: var(--muted);
+  color: var(--color-today-muted);
   font-size: var(--text-small);
 }
 
 .goals-empty > .v-icon {
-  color: var(--review-primary);
   font-size: var(--size-list-action);
 }
 
@@ -538,32 +479,103 @@ async function removeGoal() {
   font-size: var(--text-title);
 }
 
-@container goals-page (inline-size < 400px) {
+/* 双击详情：完整展示长标题与备注，避免列宽截断。 */
+.goal-detail-dialog {
+  border: 1px solid var(--outline-today);
+  background: var(--surface-app);
+  color: var(--ink);
+}
+
+.goal-detail-title {
+  padding: var(--space-5) var(--space-6) var(--space-2);
+  color: var(--ink);
+  font-size: var(--text-heading);
+  font-weight: var(--weight-strong);
+}
+
+.goal-detail-content {
+  display: grid;
+  gap: var(--space-3);
+  padding: 0 var(--space-6) var(--space-4);
+}
+
+.goal-detail-content h3 {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-title);
+  font-weight: var(--weight-strong);
+  overflow-wrap: anywhere;
+}
+
+.goal-detail-note {
+  margin: 0;
+  color: var(--color-today-muted);
+  font-size: var(--text-setting);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.goal-detail-meta {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.goal-detail-meta > div {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.goal-detail-meta dt {
+  flex: none;
+  inline-size: 72px;
+  color: var(--color-today-muted);
+  font-size: var(--text-setting);
+}
+
+.goal-detail-meta dd {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-setting);
+}
+
+.goal-detail-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0 var(--space-6) var(--space-6);
+}
+
+.goal-detail-close.v-btn {
+  min-inline-size: 96px;
+  block-size: var(--size-list-action);
+  padding-inline: var(--space-4);
+  border-radius: var(--shape-small);
+  background: var(--surface-today-button);
+  color: var(--color-today-accent);
+  font-size: var(--text-setting);
+  font-weight: var(--weight-medium);
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.goal-detail-close.v-btn:hover {
+  background: var(--surface-action-hover);
+}
+
+@media (max-width: 1100px) {
   .goals-summary {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
+  }
+
+  .goal-card {
+    grid-template-columns: 84px minmax(0, 1fr);
   }
 
   .goal-card-actions {
-    justify-content: flex-start;
-  }
-}
-
-.review-app.settings-app .section-column > .goals-page.v-card {
-  height: 100%;
-  border-top: 0;
-  border-bottom: 0;
-  border-left: 0;
-  border-radius: var(--joined-panel-seam-radius) var(--joined-panel-radius)
-    var(--joined-panel-radius) var(--joined-panel-seam-radius);
-  box-shadow: none;
-}
-
-@media (max-width: 950px) {
-  .review-app.settings-app .section-column > .goals-page.v-card {
-    border-left: 1px solid var(--outline-card);
-    border-radius: var(--joined-panel-seam-radius)
-      var(--joined-panel-seam-radius) var(--joined-panel-radius)
-      var(--joined-panel-radius);
+    grid-column: 1 / -1;
+    justify-content: flex-end;
   }
 }
 </style>

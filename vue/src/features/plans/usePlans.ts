@@ -71,7 +71,7 @@ export function usePlansForm() {
     if (draft.savingPlan.value) return;
     const subject = chosenSubject.value;
     if (!subject) {
-      appStore.setError("请选择计划生效日可用的学习项目");
+      appStore.notifyTop("请选择计划生效日可用的学习项目");
       return;
     }
     draft.planTime.value = draft.planHour.value + ":" + draft.planMinute.value;
@@ -86,15 +86,15 @@ export function usePlansForm() {
           ? "1,2,3,4,5"
           : draft.selectedWeekdays.value.join(",");
     if (!weekdays) {
-      appStore.setError("至少选择一个星期");
+      appStore.notifyTop("至少选择一个星期");
       return;
     }
     if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(draft.planTime.value)) {
-      appStore.setError("请选择有效的开始时间");
+      appStore.notifyTop("请选择有效的开始时间");
       return;
     }
     if (Number.isFinite(duration) && duration <= 0) {
-      appStore.setError("结束时间必须晚于开始时间");
+      appStore.notifyTop("结束时间必须晚于开始时间");
       return;
     }
     // 1440 为一整天分钟数，限制计划时长不能超过一天。
@@ -104,13 +104,13 @@ export function usePlansForm() {
       duration < 1 ||
       duration > 1440
     ) {
-      appStore.setError("计划时长请输入 1 到 1440 之间的整数分钟");
+      appStore.notifyTop("计划时长请输入 1 到 1440 之间的整数分钟");
       return;
     }
     const startMinutes =
       Number(draft.planHour.value) * 60 + Number(draft.planMinute.value);
     if (startMinutes + duration >= 1440) {
-      appStore.setError("计划需在当天结束，请调整时间或缩短时长");
+      appStore.notifyTop("计划需在当天结束，请调整时间或缩短时长");
       return;
     }
     if (
@@ -120,7 +120,7 @@ export function usePlansForm() {
         breakMinutes < 1 ||
         breakMinutes >= duration)
     ) {
-      appStore.setError("休息时长需为正整数，且小于计划时长");
+      appStore.notifyTop("休息时长需为正整数，且小于计划时长");
       return;
     }
     const note = draft.planNote.value.trim();

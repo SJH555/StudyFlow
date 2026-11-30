@@ -1,9 +1,15 @@
 package sessions
 
 import (
+	"context"
+	"path/filepath"
 	"reflect"
 	"testing"
 	"time"
+
+	"exam_notify/internal/infrastructure/persistence"
+	"exam_notify/internal/infrastructure/upgrade"
+	"exam_notify/internal/testutil"
 )
 
 func TestListForDatesPreservesRecordsAndLocalDayBreakBudgets(t *testing.T) {
@@ -148,5 +154,92 @@ func TestListForDatesUsesLocalDayAcrossClockChanges(t *testing.T) {
 				t.Fatal("下一自然日累计了前一天的休息")
 			}
 		})
+	}
+}
+
+func TestListKeepsHistoricalPlanColorSeparateFromSubjectColor(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "study.db")
+	db, err := persistence.OpenUnprepared(path, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	manager, err := upgrade.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = persistence.WithStartupAccess(ctx, db, func(access *persistence.Access) error {
+		state, err := manager.Inspect(ctx, access)
+		if err != nil {
+			return err
+		}
+		return manager.Apply(ctx, access, state)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	queries := testutil.Borrow(t, db, path)
+
+	statements := []string{
+		`INSERT INTO subject_versions(subject_id,effective_day,name,color,created_at,status) VALUES
+			(1,'2026-11-01','数学','#007AFF','2026-11-01','active'),
+			(1,'2026-11-10','数学','#202020','2026-11-10','active')`,
+		`INSERT INTO plan_versions(id,plan_id,subject_id,effective_day,start_time,duration_minutes,break_minutes,weekdays,color,note,status) VALUES
+			(101,1,1,'2026-11-01','08:00',60,0,'1,2,3,4,5','#CC4411','','active'),
+			(102,1,1,'2026-11-05','08:00',60,0,'1,2,3,4,5','#22BB33','','active'),
+			(103,2,1,'2026-11-01','09:00',60,0,'1,2,3,4,5','','','active')`,
+		`INSERT INTO sessions(id,subject_id,plan_id,plan_version_id,start_at,end_at,duration_seconds,source) VALUES
+			(1,1,1,101,'2026-11-06T08:00:00+08:00','2026-11-06T08:30:00+08:00',1800,'timer'),
+			(2,1,2,103,'2026-11-06T09:00:00+08:00','2026-11-06T09:30:00+08:00',1800,'timer'),
+			(3,1,1,NULL,'2026-11-06T10:00:00+08:00','2026-11-06T10:30:00+08:00',1800,'timer'),
+			(4,1,NULL,NULL,'2026-11-06T11:00:00+08:00','2026-11-06T11:30:00+08:00',1800,'manual')`,
+	}
+	for _, statement := range statements {
+		if _, err := queries.Exec(statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	records, err := List(queries, "2026-11-06")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantPlanColors := map[int64]string{1: "#CC4411", 2: "", 3: "", 4: ""}
+	if len(records) != len(wantPlanColors) {
+		t.Fatalf("记录数量不符：%d", len(records))
+	}
+	for _, record := range records {
+		wantPlanColor, found := wantPlanColors[record.ID]
+		if !found || record.PlanColor != wantPlanColor || record.Color != "#007AFF" {
+			t.Errorf("记录 %d 取色错误：计划 %q，项目 %q", record.ID, record.PlanColor, record.Color)
+		}
+	}
+}
+
+func TestUpdateNoteKeepsFinishedRecordTiming(t *testing.T) {
+	db := sessionTestDB(t)
+	_, err := db.Exec(`INSERT INTO sessions(id,subject_id,start_at,end_at,duration_seconds,source,note,deleted)
+		VALUES (1,1,'2026-11-05T09:00:00+08:00','2026-11-05T09:25:00+08:00',1200,'timer','原备注',0),
+		       (2,1,'2026-11-05T10:00:00+08:00',NULL,0,'timer','',0),
+		       (3,1,'2026-11-05T11:00:00+08:00','2026-11-05T11:25:00+08:00',1500,'manual','',1)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := UpdateNote(db, "1", "修订备注"); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"2", "3", "4"} {
+		if err := UpdateNote(db, id, "无效"); err == nil {
+			t.Fatalf("记录 %s 不应允许修改备注", id)
+		}
+	}
+	var note, source, end string
+	var duration int64
+	if err := db.QueryRow(`SELECT note,source,end_at,duration_seconds FROM sessions WHERE id=1`).
+		Scan(&note, &source, &end, &duration); err != nil {
+		t.Fatal(err)
+	}
+	if note != "修订备注" || source != "timer" || end != "2026-11-05T09:25:00+08:00" || duration != 1200 {
+		t.Fatalf("记录内容不符合预期: %q, %q, %q, %d", note, source, end, duration)
 	}
 }

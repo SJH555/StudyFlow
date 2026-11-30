@@ -61,6 +61,7 @@ func listForDates(db *persistence.Queries, days []string) (map[string][]Session,
 	}
 	daySQL, versionSQL := "date(start_at,'localtime')", "NULL AS version_id"
 	labels, join, breakRule := "s.name,s.color", " JOIN subjects s ON s.id=t.subject_id ", "0"
+	planColorSQL := "''"
 	if history {
 		daySQL, versionSQL = "date(start_at,'+8 hours')", "plan_version_id AS version_id"
 		labels = "COALESCE(v.name,initial.name),COALESCE(v.color,initial.color)"
@@ -72,6 +73,7 @@ func listForDates(db *persistence.Queries, days []string) (map[string][]Session,
 			ORDER BY sv.effective_day,sv.id LIMIT 1
 		) LEFT JOIN plan_versions pv ON pv.id=t.version_id`
 		breakRule = "COALESCE(pv.break_minutes,0)"
+		planColorSQL = "COALESCE(pv.color,'')"
 	}
 	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(days)), ",")
 	// 本批日期只扫描一次；复用本地日期和记录，避免休息累计为每条记录回扫全库。
@@ -92,7 +94,7 @@ func listForDates(db *persistence.Queries, days []string) (map[string][]Session,
                 AND previous.local_day=t.local_day
                 AND previous.id<t.id
         ),0) END,
-        t.duration_seconds,t.source,t.note,t.version_id,` + breakRule + `
+        t.duration_seconds,t.source,t.note,t.version_id,` + breakRule + `,` + planColorSQL + `
         FROM selected t ` + join + `
         WHERE t.deleted=0
         ORDER BY julianday(t.start_at) DESC`
@@ -110,7 +112,7 @@ func listForDates(db *persistence.Queries, days []string) (map[string][]Session,
 		if err := rows.Scan(
 			&day, &session.ID, &planID, &session.SubjectID, &session.Subject, &session.Color, &session.StartAt,
 			&end, &plannedEnd, &paused, &resumed, &breakStarted,
-			&session.BreakUsedSeconds, &session.Duration, &session.Source, &session.Note, &versionID, &session.BreakMinutes,
+			&session.BreakUsedSeconds, &session.Duration, &session.Source, &session.Note, &versionID, &session.BreakMinutes, &session.PlanColor,
 		); err != nil {
 			return nil, err
 		}

@@ -15,7 +15,6 @@ const deleteSubjectDay = ref("");
 const subjectTab = ref<"enabled" | "hidden">("enabled");
 const subjectPlanTarget = ref<Subject | null>(null);
 const showSubjectPlans = ref(false);
-const openSubjectPlanNoteId = ref(0);
 
 export function useSubjectDraft() {
   return {
@@ -31,6 +30,5 @@ export function useSubjectDraft() {
     subjectTab,
     subjectPlanTarget,
     showSubjectPlans,
-    openSubjectPlanNoteId,
   };
 }

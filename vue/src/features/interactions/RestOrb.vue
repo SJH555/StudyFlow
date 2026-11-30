@@ -1,34 +1,40 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted } from "vue";
-import { clockLabel } from "../../shared/format";
+import { computed, ref } from "vue";
+import { storeToRefs } from "pinia";
+import { useAppStore } from "../../stores/app";
 import { useRestOrb } from "./useRestOrb";
 import { useActiveLearning } from "../sessions/useActiveLearning";
 
-// 休息悬浮球：组件内持有拖拽位置，窗口尺寸变化时自行约束边界。
-const { restOrbX, restOrbY, clampRestOrb, beginRestDrag, moveRestDrag, endRestDrag } =
-  useRestOrb();
+const orb = ref<HTMLElement | null>(null);
+const { page } = storeToRefs(useAppStore());
+const { position, beginRestDrag, moveRestDrag, endRestDrag } = useRestOrb(orb, page);
 const { activeBreakPlan, breakLeftSeconds } = useActiveLearning();
-
-onMounted(() => window.addEventListener("resize", clampRestOrb));
-onUnmounted(() => window.removeEventListener("resize", clampRestOrb));
+const remaining = computed(() => {
+  const seconds = breakLeftSeconds.value;
+  const minutesText = String(Math.floor(seconds / 60)).padStart(2, "0");
+  const secondsText = String(seconds % 60).padStart(2, "0");
+  return `${minutesText}:${secondsText}`;
+});
 </script>
 
 <template>
   <div
     v-if="activeBreakPlan"
+    ref="orb"
     class="rest-orb"
-    :style="{ left: restOrbX + 'px', top: restOrbY + 'px' }"
+    :style="{ left: position.x + 'px', top: position.y + 'px' }"
     role="status"
     title="拖动调整位置"
     @pointerdown="beginRestDrag"
     @pointermove="moveRestDrag"
     @pointerup="endRestDrag"
     @pointercancel="endRestDrag"
+    @lostpointercapture="endRestDrag"
     @dragstart.prevent
   >
-    <span class="rest-orb-icon">☕</span
-    ><b>{{ breakLeftSeconds === 0 ? "休息结束" : "休息中" }}</b
-    ><strong>{{ clockLabel(breakLeftSeconds) }}</strong>
+    <VIcon class="rest-orb-icon" icon="mdi-coffee-outline" :size="22" aria-hidden="true" />
+    <span>{{ breakLeftSeconds === 0 ? "休息结束" : "休息中" }}</span>
+    <strong>{{ remaining }}</strong>
   </div>
 </template>
 
@@ -36,43 +42,39 @@ onUnmounted(() => window.removeEventListener("resize", clampRestOrb));
 .rest-orb {
   position: fixed;
   z-index: 15;
-  width: 116px;
-  height: 116px;
+  width: var(--size-rest-orb);
+  height: var(--size-rest-orb);
   border-radius: 50%;
-  border: 3px solid #fff;
-  background: linear-gradient(145deg, #4c55f0, #2029c4);
-  color: #fff;
-  box-shadow:
-    0 13px 32px #2932e15c,
-    0 0 0 1px #2932e133;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
+  border: 1px solid var(--outline-rest-orb);
+  background: var(--surface-rest-orb);
+  color: var(--color-today-muted);
+  box-shadow: var(--elevation-rest-orb);
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-small);
+  line-height: 1;
   cursor: grab;
   touch-action: none;
   user-select: none;
-  transition: box-shadow 0.2s ease;
+  --wails-draggable: no-drag;
 }
+
 .rest-orb:active {
   cursor: grabbing;
-  box-shadow:
-    0 17px 40px #2932e16e,
-    0 0 0 4px #bfc9ff66;
 }
+
 .rest-orb-icon {
-  font-size: 19px;
-  line-height: 1;
+  color: var(--color-today-accent);
 }
-.rest-orb b {
-  font-size: 12px;
-  font-weight: 650;
-}
+
 .rest-orb strong {
-  font-size: 21px;
+  margin-block-start: var(--space-1);
+  color: var(--ink);
+  font-size: var(--text-heading);
+  font-weight: var(--weight-medium);
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.3px;
   line-height: 1.15;
 }
 </style>

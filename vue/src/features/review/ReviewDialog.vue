@@ -168,7 +168,7 @@ const { submitReview, submitBulkReview } = useReviewStore();
   display: flex;
   flex-direction: column;
   max-height: min(85vh, 760px);
-  background: var(--surface-card);
+  background: var(--surface-app);
   color: var(--ink);
 }
 .daily-review-dialog-title {

@@ -1,17 +1,21 @@
 <script setup lang="ts">
 import { useId } from "vue";
-import ListActionButton from "./ListActionButton.vue";
+import WarningConfirmPanel from "./WarningConfirmPanel.vue";
 
 defineProps<{
   open: boolean;
   title: string;
-  notice: string;
   busy?: boolean;
 }>();
-const emit = defineEmits<{ cancel: []; confirm: [] }>();
 
+const emit = defineEmits<{ cancel: []; confirm: [] }>();
 const titleId = useId();
 const noticeId = useId();
+const cancelId = useId();
+
+function focusCancel() {
+  document.getElementById(cancelId)?.focus({ preventScroll: true });
+}
 
 function confirm(event: MouseEvent) {
   if (event.detail < 2) emit("confirm");
@@ -21,32 +25,34 @@ function confirm(event: MouseEvent) {
 <template>
   <VDialog
     :model-value="open"
-    max-width="460"
+    max-width="430"
     :persistent="busy"
     :aria-labelledby="titleId"
     :aria-describedby="noticeId"
+    scrim="#24232c"
+    :opacity="0.44"
+    @after-enter="focusCancel"
     @update:model-value="!$event && $emit('cancel')"
   >
-    <VCard class="delete-confirm-dialog plan-confirm-dialog plan-dialog-card" rounded="xl">
-      <VCardTitle :id="titleId" class="plan-dialog-title">{{ title }}</VCardTitle>
-      <p :id="noticeId" class="form-effective-notice" aria-live="polite">{{ notice }}</p>
-      <div class="subject-form-actions plan-confirm-actions">
-        <VBtn variant="text" rounded="lg" :disabled="busy" @click="$emit('cancel')">取消</VBtn>
-        <ListActionButton
-          action="delete"
-          :loading="busy"
-          :disabled="busy"
-          @click="confirm"
-          @keydown.enter="$event.repeat && $event.preventDefault()"
-        />
-      </div>
-    </VCard>
+    <WarningConfirmPanel
+      class="delete-confirm-dialog"
+      :title="title"
+      :title-id="titleId"
+      :notice-id="noticeId"
+      :cancel-id="cancelId"
+      :busy="busy"
+      cancel-label="取消"
+      confirm-label="确认删除"
+      @cancel="$emit('cancel')"
+      @confirm="confirm"
+    >
+      <slot />
+    </WarningConfirmPanel>
   </VDialog>
 </template>
 
 <style scoped>
-.delete-confirm-dialog .plan-dialog-title {
-  white-space: normal;
-  overflow-wrap: anywhere;
+.delete-confirm-dialog :deep(.dialog-action-footer > .v-btn) {
+  font-weight: 400;
 }
 </style>

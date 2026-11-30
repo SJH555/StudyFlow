@@ -3,8 +3,7 @@ import { computed, ref, watch } from "vue";
 import { api, type Plan } from "../../api";
 import TimelineDialog from "../../shared/TimelineDialog.vue";
 import TimelineRow from "../../shared/TimelineRow.vue";
-import { weekNames } from "../../shared/constants";
-import { plannedStudyMinutes, planEnd } from "../../shared/format";
+import { formatPlanWeekdays, plannedStudyMinutes, planEnd } from "../../shared/format";
 
 import { buildPlanHistory } from "./planHistory";
 
@@ -61,9 +60,7 @@ const entries = computed(() => buildPlanHistory(versions.value));
           休息 {{ version.breakMinutes }} 分钟
         </small>
         <small>
-          {{ version.weekdays === "0,1,2,3,4,5,6" ? "每天"
-            : version.weekdays === "1,2,3,4,5" ? "周一至周五"
-            : version.weekdays.split(",").map((day) => weekNames[Number(day)]).join("、") }}
+          {{ formatPlanWeekdays(version.weekdays) }}
         </small>
         <small v-if="version.note" class="plan-history-note">备注 · {{ version.note }}</small>
         <ul v-if="statusChanges.length" class="plan-history-status" role="list">
